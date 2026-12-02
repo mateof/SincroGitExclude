@@ -28,7 +28,7 @@ Links resolve like Obsidian: an exact path first, then the file name anywhere in
 
 HTML in notes is sanitized, scripts never run, external images are shown as links (loading them would tell their server you opened the note), and local images are read through the app with their path checked to stay inside the space.
 
-**Open in Obsidian** uses `obsidian://open?path=…`, which works even when the folder is not registered as a vault in Obsidian.
+**Open in Obsidian** uses `obsidian://open?path=…`. Obsidian only resolves that link for folders it already knows as vaults, so the app first reads Obsidian's `obsidian.json` (`%APPDATA%\obsidian` on Windows, `~/Library/Application Support/obsidian` on macOS, `~/.config/obsidian` and the Flatpak and Snap folders on Linux). If the space is not inside a registered vault, it explains how to add it (*Open folder as vault*), copies the path and can open Obsidian's vault switcher. If Obsidian's config cannot be found, the link is opened anyway.
 
 Search with ⌘K / Ctrl K: words (accents do not matter, `#tag` filters by tag), meaning (semantic search) or both.
 

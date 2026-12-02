@@ -1,4 +1,4 @@
-import { ipcMain, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import { existsSync, statSync } from 'fs'
 import { isAbsolute, resolve } from 'path'
 import { describeError, isCloudSyncedPath } from '../utils/errors'
@@ -6,6 +6,15 @@ import { isWebEvent } from './channel-registry'
 import type { KbService } from '../kb/kb-service'
 import { readSpaceMeta } from '../kb/space-meta'
 import { resolveInSpace, normalizeRel } from '../kb/paths'
+import {
+  CHOOSE_VAULT_URL,
+  notRegisteredText,
+  obsidianConfigCandidates,
+  obsidianEnv,
+  openUrl,
+  readRegisteredVaults,
+  vaultContaining
+} from '../kb/obsidian'
 import type { KbOrigin, KbSearchOptions, KbSpaceInput } from '../../shared/kb/types'
 
 type Envelope = { success: true; data?: unknown } | { success: false; error: string }
@@ -130,8 +139,13 @@ export function registerKbHandlers(kb: KbService): void {
   kbHandle('kb:open-in-obsidian', async (_e, id: string, path?: string) => {
     const root = kb.rootPathOf(id)
     const target = path ? resolveInSpace(root, normalizeRel(path)) : root
-    await shell.openExternal(`obsidian://open?path=${encodeURIComponent(target)}`)
-    return { opened: target.replace(/\\/g, '/') }
+    const vaults = readRegisteredVaults(obsidianConfigCandidates(obsidianEnv(app.getPath('home'))))
+    if (vaults !== null && vaultContaining(target, vaults, process.platform) === null) {
+      await askToRegisterVault(root)
+      return { opened: null, registered: false }
+    }
+    await shell.openExternal(openUrl(target))
+    return { opened: target.replace(/\\/g, '/'), registered: true }
   })
   kbHandle('kb:show-in-folder', (_e, id: string, path?: string) => {
     const root = kb.rootPathOf(id)
@@ -140,4 +154,26 @@ export function registerKbHandlers(kb: KbService): void {
     else void shell.openPath(target)
     return { shown: target.replace(/\\/g, '/') }
   })
+}
+
+async function askToRegisterVault(root: string): Promise<void> {
+  const text = notRegisteredText(root, app.getLocale())
+  const options = {
+    type: 'info' as const,
+    title: 'SincroGitExclude',
+    message: text.message,
+    detail: text.detail,
+    buttons: text.buttons,
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true
+  }
+  const window = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+  if (response === 0) {
+    clipboard.writeText(root)
+    await shell.openExternal(CHOOSE_VAULT_URL)
+  } else if (response === 1) {
+    clipboard.writeText(root)
+  }
 }
