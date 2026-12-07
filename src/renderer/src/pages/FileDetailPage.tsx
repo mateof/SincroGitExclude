@@ -15,8 +15,9 @@ import { DeleteConfirmDialog } from '@/components/deployments/DeleteConfirmDialo
 import { ApplyFromDialog } from '@/components/deployments/ApplyFromDialog'
 import { PartialDeployDialog } from '@/components/deployments/PartialDeployDialog'
 import { IncomingBanner } from '@/components/deployments/IncomingBanner'
+import { remoteOf, useSyncStore } from '@/stores/sync-store'
 import type { Deployment, CommitInfo, IpcResult } from '@/types'
-import { Pencil, Trash2, ArrowLeft, FolderArchive, HardDrive, GitBranch, EyeOff } from 'lucide-react'
+import { Pencil, Trash2, ArrowLeft, FolderArchive, HardDrive, GitBranch, EyeOff, Cloud, CloudOff } from 'lucide-react'
 
 interface FileDetailPageProps {
   fileId: string
@@ -30,6 +31,7 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
   const { refreshChangedFileIds } = useWatcherStore()
   const { selectFile } = useUIStore()
   const file = files.find((f) => f.id === fileId)
+  const syncConfig = useSyncStore((s) => s.config)
 
   const [showEdit, setShowEdit] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -418,6 +420,17 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
                 <FolderArchive className="w-3 h-3" />
                 {t('bundle', { defaultValue: 'Bundle' })}
               </span>
+            )}
+            {syncConfig && syncConfig.remotes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEdit(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-secondary rounded-full text-muted-foreground hover:text-foreground"
+                data-tooltip={t('syncRemote.change')}
+              >
+                {remoteOf(syncConfig, file.syncRemoteId) ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
+                {remoteOf(syncConfig, file.syncRemoteId)?.name ?? t('syncRemote.none')}
+              </button>
             )}
           </div>
           <p className="text-xs text-muted-foreground">

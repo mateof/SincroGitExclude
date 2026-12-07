@@ -279,9 +279,9 @@ Lets AI assistants (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, open
 
 ### Remote Sync
 
-Pushes and pulls every managed file, with its full history, tags and metadata, to a single git repository. Use it to back up your data or to share it between computers.
+Pushes and pulls managed files, with their full history, tags and metadata, to git repositories. Use it to back up your data or to share it between computers, and add several remotes to keep, for example, the files you share with your team apart from your personal ones: each file syncs with one remote, chosen in **Edit** on the file (a cloud badge next to its name shows which one), and new files go to the remote chosen as **Remote of new files**. Moving a file to a remote uploads its whole history and cannot be undone from the app.
 
-- **Remote repository URL**: Any git URL this computer can reach (`git@github.com:you/sge-data.git`, an HTTPS URL, or a bare repository on a NAS). Authentication uses this computer's git setup (SSH keys or a credential helper); the app never stores passwords or tokens. A private, empty repository dedicated to this is recommended.
+- **Remotes**: each one has a name and a git URL, its own Test, Push and Pull buttons, and can be removed (its files stay here, without a remote). **Remote repository URL**: any git URL this computer can reach (`git@github.com:you/sge-data.git`, an HTTPS URL, or a bare repository on a NAS). Authentication uses this computer's git setup (SSH keys or a credential helper); the app never stores passwords or tokens. A private, empty repository dedicated to this is recommended.
 - **This machine's name**: Shown to other computers when they pick one of your deployments as a source.
 - **Push**: Uploads the branches and tags of every file under `sge/files/<id>/` and the shared metadata under `sge/meta`. Files with nothing new are skipped without a network round trip. If another computer has pushed history that this one has not seen, the branch is reported as a conflict instead of being overwritten.
 - **Pull**: Creates the files that only exist in the remote, updates names, aliases, tags and ignore patterns when the remote copy is newer, and fast-forwards shared branches. Branches that belong to deployments on this computer are never moved.

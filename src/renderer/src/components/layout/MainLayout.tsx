@@ -17,6 +17,8 @@ import { SpaceDialog } from '@/components/kb/SpaceDialog'
 import { QuickSwitcher } from '@/components/kb/QuickSwitcher'
 import { useKbStore } from '@/stores/kb-store'
 import { useIncomingStore } from '@/stores/incoming-store'
+import { useSyncStore } from '@/stores/sync-store'
+import type { AutoSyncStatus } from '@/types'
 import type { KbSemanticStatus, KbSyncReport } from '../../../../shared/kb/types'
 
 export function MainLayout() {
@@ -70,6 +72,10 @@ export function MainLayout() {
     })
 
     void useIncomingStore.getState().load()
+    void useSyncStore.getState().load()
+    const unsubAutoSync = window.api.on('sync:auto-status', (status: unknown) => {
+      useSyncStore.getState().receiveAuto(status as AutoSyncStatus)
+    })
     const unsubIncoming = window.api.on('sync:incoming-changed', () => {
       void useIncomingStore.getState().load()
     })
@@ -96,6 +102,7 @@ export function MainLayout() {
       unsubPreferences()
       unsubData()
       unsubIncoming()
+      unsubAutoSync()
       unsubOpenIncoming()
       unsubKb()
       unsubKbSettings()

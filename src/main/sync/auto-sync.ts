@@ -8,23 +8,45 @@ const MAX_DELAY_MS = 4 * 60 * 60_000
 const STARTUP_DELAY_MS = 30_000
 const RESUME_DELAY_MS = 15_000
 const BUSY_RETRY_MS = 60_000
+const TICK_TOLERANCE_MS = 5_000
+
+export interface RemoteAutoStatus {
+  lastRunAt: string | null
+  lastSuccessAt: string | null
+  lastError: string | null
+  failures: number
+  lastIssues: number
+  retryAfter: string | null
+}
 
 export interface AutoSyncStatus {
   enabled: boolean
   intervalMin: number
   running: boolean
   lastRunAt: string | null
-  lastSuccessAt: string | null
-  lastError: string | null
-  failures: number
-  lastIssues: number
   nextRunAt: string | null
+  remotes: Record<string, RemoteAutoStatus>
+}
+
+interface PullOutcome {
+  created: number
+  updated: number
+  fastForwarded: number
+  incoming: IncomingChange[]
+  conflicts: unknown[]
+  errors: unknown[]
+}
+
+interface PushOutcome {
+  pushed: number
+  conflicts: unknown[]
+  errors: unknown[]
 }
 
 export interface AutoSyncDeps {
-  config: () => { remoteUrl: string; autoIntervalMin: number }
-  pull: () => Promise<{ created: number; updated: number; fastForwarded: number; incoming: IncomingChange[]; conflicts: unknown[]; errors: unknown[] }>
-  push: () => Promise<{ pushed: number; conflicts: unknown[]; errors: unknown[] }>
+  config: () => { remotes: Array<{ id: string; url: string }>; autoIntervalMin: number }
+  pull: (remoteId: string) => Promise<PullOutcome>
+  push: (remoteId: string) => Promise<PushOutcome>
   isBusyError: (error: unknown) => boolean
   describe: (error: unknown) => string
   onStatus: (status: AutoSyncStatus) => void
@@ -44,6 +66,10 @@ export function normalizeInterval(value: unknown): number | null {
   return typeof value === 'number' && AUTO_SYNC_INTERVALS.includes(value) ? value : null
 }
 
+function emptyRemoteStatus(): RemoteAutoStatus {
+  return { lastRunAt: null, lastSuccessAt: null, lastError: null, failures: 0, lastIssues: 0, retryAfter: null }
+}
+
 export class AutoSync {
   private timer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
@@ -52,17 +78,17 @@ export class AutoSync {
     intervalMin: DEFAULT_AUTO_INTERVAL_MIN,
     running: false,
     lastRunAt: null,
-    lastSuccessAt: null,
-    lastError: null,
-    failures: 0,
-    lastIssues: 0,
-    nextRunAt: null
+    nextRunAt: null,
+    remotes: {}
   }
 
   constructor(private deps: AutoSyncDeps) {}
 
   getStatus(): AutoSyncStatus {
-    return { ...this.status }
+    return {
+      ...this.status,
+      remotes: Object.fromEntries(Object.entries(this.status.remotes).map(([id, s]) => [id, { ...s }]))
+    }
   }
 
   start(): void {
@@ -70,14 +96,17 @@ export class AutoSync {
   }
 
   onResume(): void {
+    for (const remote of Object.values(this.status.remotes)) remote.retryAfter = null
     this.reschedule(RESUME_DELAY_MS)
   }
 
   reschedule(delayMs?: number): void {
     if (this.disposed) return
     this.clear()
-    const { remoteUrl, autoIntervalMin } = this.deps.config()
-    const enabled = !!remoteUrl.trim() && autoIntervalMin > 0
+    const { autoIntervalMin } = this.deps.config()
+    const remotes = this.activeRemotes()
+    this.prune(remotes.map((r) => r.id))
+    const enabled = remotes.length > 0 && autoIntervalMin > 0
     this.status.enabled = enabled
     this.status.intervalMin = autoIntervalMin
     if (!enabled) {
@@ -85,7 +114,7 @@ export class AutoSync {
       this.emit()
       return
     }
-    const ms = delayMs ?? nextDelayMs(autoIntervalMin, this.status.failures)
+    const ms = delayMs ?? autoIntervalMin * 60_000
     this.status.nextRunAt = new Date(this.now().getTime() + ms).toISOString()
     const fire = (): void => void this.run()
     this.timer = this.deps.setTimer ? this.deps.setTimer(fire, ms) : setTimeout(fire, ms)
@@ -95,8 +124,9 @@ export class AutoSync {
   async run(): Promise<void> {
     if (this.disposed || this.status.running) return
     this.clear()
-    const { remoteUrl, autoIntervalMin } = this.deps.config()
-    if (!remoteUrl.trim() || autoIntervalMin <= 0) {
+    const { autoIntervalMin } = this.deps.config()
+    const remotes = this.activeRemotes()
+    if (remotes.length === 0 || autoIntervalMin <= 0) {
       this.reschedule()
       return
     }
@@ -107,26 +137,38 @@ export class AutoSync {
     this.emit()
 
     let retryMs: number | undefined
+    const incoming: IncomingChange[] = []
+    let dataChanged = false
     try {
-      const pulled = await this.deps.pull()
-      const pushed = await this.deps.push()
-      this.status.failures = 0
-      this.status.lastError = null
-      this.status.lastSuccessAt = this.now().toISOString()
-      this.status.lastIssues =
-        pulled.conflicts.length + pulled.errors.length + pushed.conflicts.length + pushed.errors.length
-      if (pulled.incoming.length > 0) this.deps.onIncoming(pulled.incoming)
-      if (pulled.created + pulled.updated + pulled.fastForwarded + pulled.incoming.length > 0) {
-        this.deps.onDataChanged()
+      for (const remote of remotes) {
+        const state = (this.status.remotes[remote.id] ??= emptyRemoteStatus())
+        if (state.retryAfter && Date.parse(state.retryAfter) > this.now().getTime() + TICK_TOLERANCE_MS) continue
+        state.lastRunAt = this.now().toISOString()
+        try {
+          const pulled = await this.deps.pull(remote.id)
+          const pushed = await this.deps.push(remote.id)
+          state.failures = 0
+          state.lastError = null
+          state.retryAfter = null
+          state.lastSuccessAt = this.now().toISOString()
+          state.lastIssues =
+            pulled.conflicts.length + pulled.errors.length + pushed.conflicts.length + pushed.errors.length
+          incoming.push(...pulled.incoming)
+          if (pulled.created + pulled.updated + pulled.fastForwarded + pulled.incoming.length > 0) dataChanged = true
+        } catch (error) {
+          if (this.deps.isBusyError(error)) {
+            retryMs = BUSY_RETRY_MS
+            break
+          }
+          state.failures++
+          state.lastError = this.deps.describe(error)
+          state.retryAfter = new Date(this.now().getTime() + nextDelayMs(autoIntervalMin, state.failures)).toISOString()
+          log.warn(`Automatic sync with ${remote.id} failed (${state.failures} in a row): ${state.lastError}`)
+        }
+        this.emit()
       }
-    } catch (error) {
-      if (this.deps.isBusyError(error)) {
-        retryMs = BUSY_RETRY_MS
-      } else {
-        this.status.failures++
-        this.status.lastError = this.deps.describe(error)
-        log.warn(`Automatic sync failed (${this.status.failures} in a row): ${this.status.lastError}`)
-      }
+      if (incoming.length > 0) this.deps.onIncoming(incoming)
+      if (dataChanged) this.deps.onDataChanged()
     } finally {
       this.status.running = false
       this.reschedule(retryMs)
@@ -136,6 +178,16 @@ export class AutoSync {
   dispose(): void {
     this.disposed = true
     this.clear()
+  }
+
+  private activeRemotes(): Array<{ id: string; url: string }> {
+    return this.deps.config().remotes.filter((r) => r.url.trim())
+  }
+
+  private prune(ids: string[]): void {
+    for (const id of Object.keys(this.status.remotes)) {
+      if (!ids.includes(id)) delete this.status.remotes[id]
+    }
   }
 
   private clear(): void {

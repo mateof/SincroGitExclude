@@ -6,6 +6,7 @@ import { getDb } from '../database/connection'
 import { GitService } from '../git/git-service'
 import { changeStatus } from './change-status'
 import log from 'electron-log'
+import { readSyncConfig } from '../sync/sync-config'
 
 export interface ManagedFileRow {
   id: string
@@ -34,8 +35,8 @@ export class FileService {
 
     // Insert into DB
     getDb()
-      .prepare('INSERT INTO files (id, name, alias) VALUES (?, ?, ?)')
-      .run(id, name, alias)
+      .prepare('INSERT INTO files (id, name, alias, sync_remote_id) VALUES (?, ?, ?, ?)')
+      .run(id, name, alias, readSyncConfig().defaultRemoteId)
 
     // Create git repo for this file
     mkdirSync(repoPath, { recursive: true })
@@ -115,13 +116,16 @@ export class FileService {
 
   async deleteFile(id: string): Promise<void> {
     // Delete from DB (cascade will delete deployments and file_tags)
+    const remote = getDb().prepare('SELECT sync_remote_id FROM files WHERE id = ?').get(id) as
+      | { sync_remote_id: string | null }
+      | undefined
     getDb().prepare('DELETE FROM files WHERE id = ?').run(id)
     getDb()
       .prepare(
-        `INSERT INTO sync_tombstones (file_id) VALUES (?)
-         ON CONFLICT(file_id) DO UPDATE SET deleted_at = datetime('now')`
+        `INSERT INTO sync_tombstones (file_id, remote_id) VALUES (?, ?)
+         ON CONFLICT(file_id) DO UPDATE SET deleted_at = datetime('now'), remote_id = excluded.remote_id`
       )
-      .run(id)
+      .run(id, remote?.sync_remote_id ?? null)
 
     // Remove internal git repo directory
     const repoPath = join(FILES_DIR, id)
@@ -143,8 +147,8 @@ export class FileService {
 
     // Insert into DB with type 'bundle'
     getDb()
-      .prepare("INSERT INTO files (id, name, alias, type) VALUES (?, ?, ?, 'bundle')")
-      .run(id, name, alias)
+      .prepare("INSERT INTO files (id, name, alias, type, sync_remote_id) VALUES (?, ?, ?, 'bundle', ?)")
+      .run(id, name, alias, readSyncConfig().defaultRemoteId)
 
     // Create git repo
     mkdirSync(repoPath, { recursive: true })
@@ -362,12 +366,12 @@ export class FileService {
     // Insert into DB
     if (isBundle) {
       getDb()
-        .prepare("INSERT INTO files (id, name, alias, type) VALUES (?, ?, ?, 'bundle')")
-        .run(id, name, alias)
+        .prepare("INSERT INTO files (id, name, alias, type, sync_remote_id) VALUES (?, ?, ?, 'bundle', ?)")
+        .run(id, name, alias, readSyncConfig().defaultRemoteId)
     } else {
       getDb()
-        .prepare('INSERT INTO files (id, name, alias) VALUES (?, ?, ?)')
-        .run(id, name, alias)
+        .prepare('INSERT INTO files (id, name, alias, sync_remote_id) VALUES (?, ?, ?, ?)')
+        .run(id, name, alias, readSyncConfig().defaultRemoteId)
     }
 
     // Create git repo

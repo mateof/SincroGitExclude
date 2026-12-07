@@ -103,13 +103,17 @@ export class ApprovalGate {
   ) {}
 
   async require(request: ApprovalRequest): Promise<void> {
+    await this.confirm(describeRequest(request, this.locale()))
+  }
+
+  async confirm(text: DialogText): Promise<void> {
     if (this.busy) throw new Error('Another request is waiting for the person in the app window')
     if (this.now() < this.deniedUntil) throw new Error('The person has just refused a request. Ask them before trying again.')
     this.busy = true
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), this.timeoutMs)
     try {
-      const allowed = await this.ask(describeRequest(request, this.locale()), abort.signal)
+      const allowed = await this.ask(text, abort.signal)
       if (abort.signal.aborted) throw new Error('Nobody answered the request in the app window in time')
       if (!allowed) {
         this.deniedUntil = this.now() + DENIED_PAUSE_MS

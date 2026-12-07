@@ -1,233 +1,141 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CloudUpload, CloudDownload, GitBranch, PlugZap, Save, AlertTriangle, Timer, Loader2 } from 'lucide-react'
-import type { IncomingChange, IpcResult } from '@/types'
+import { AlertTriangle, GitBranch, Loader2, PlugZap, Plus, Save, Timer } from 'lucide-react'
+import type { IpcResult, SyncConfig, SyncRemote } from '@/types'
 import { useFileStore } from '@/stores/file-store'
-import { useWatcherStore } from '@/stores/watcher-store'
-
-interface SyncConfig {
-  remoteUrl: string
-  machineId: string
-  machineName: string
-  lastPushAt: string | null
-  lastPullAt: string | null
-  autoIntervalMin: number
-}
-
-interface AutoSyncStatus {
-  enabled: boolean
-  intervalMin: number
-  running: boolean
-  lastRunAt: string | null
-  lastSuccessAt: string | null
-  lastError: string | null
-  failures: number
-  lastIssues: number
-  nextRunAt: string | null
-}
+import { useSyncStore } from '@/stores/sync-store'
+import { SyncRemoteCard } from './SyncRemoteCard'
 
 const INTERVALS = [0, 5, 15, 30, 60, 180]
 
-interface SyncIssue {
-  fileId: string
-  fileName: string
-  detail: string
-}
-
-interface SyncReport {
-  direction: 'push' | 'pull'
-  pushed: number
-  upToDate: number
-  created: number
-  updated: number
-  fastForwarded: number
-  conflicts: SyncIssue[]
-  errors: SyncIssue[]
-  deletedRemotely: SyncIssue[]
-  incoming?: IncomingChange[]
-  finishedAt: string
-}
-
-type Busy = null | 'save' | 'test' | 'push' | 'pull'
-
 export function SyncSettings() {
   const { t, i18n } = useTranslation('settings')
-  const [config, setConfig] = useState<SyncConfig | null>(null)
-  const [urlDraft, setUrlDraft] = useState('')
+  const config = useSyncStore((s) => s.config)
+  const auto = useSyncStore((s) => s.auto)
+  const files = useFileStore((s) => s.files)
   const [nameDraft, setNameDraft] = useState('')
-  const [busy, setBusy] = useState<Busy>(null)
+  const [newUrl, setNewUrl] = useState('')
+  const [newName, setNewName] = useState('')
+  const [busy, setBusy] = useState<null | 'save' | 'add' | 'test'>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [report, setReport] = useState<SyncReport | null>(null)
-  const [auto, setAuto] = useState<AutoSyncStatus | null>(null)
 
-  const applyConfig = useCallback((data: SyncConfig) => {
-    setConfig(data)
-    setUrlDraft(data.remoteUrl)
-    setNameDraft(data.machineName)
+  useEffect(() => {
+    void useSyncStore.getState().load()
   }, [])
 
   useEffect(() => {
-    window.api.invoke<IpcResult<SyncConfig>>('sync:get-config').then((result) => {
-      if (result.success && result.data) applyConfig(result.data)
-      else setError(result.error || 'Error')
-    })
-  }, [applyConfig])
+    if (config) setNameDraft(config.machineName)
+  }, [config?.machineName])
 
-  useEffect(() => {
-    window.api.invoke<IpcResult<AutoSyncStatus>>('sync:auto-status').then((result) => {
-      if (result.success && result.data) setAuto(result.data)
-    })
-    return window.api.on('sync:auto-status', (status: unknown) => {
-      setAuto(status as AutoSyncStatus)
-      void window.api.invoke<IpcResult<SyncConfig>>('sync:get-config').then((result) => {
-        if (result.success && result.data) setConfig(result.data)
-      })
-    })
-  }, [])
+  const filesPerRemote = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const f of files) if (f.syncRemoteId) counts.set(f.syncRemoteId, (counts.get(f.syncRemoteId) ?? 0) + 1)
+    return counts
+  }, [files])
 
-  const changeInterval = async (minutes: number) => {
-    setError(null)
-    const result = await window.api.invoke<IpcResult<SyncConfig>>('sync:set-config', { autoIntervalMin: minutes })
-    if (result.success && result.data) setConfig(result.data)
-    else setError(result.error || 'Error')
-  }
+  if (!config) return null
 
   const formatTime = (value: string | null) =>
     value ? new Date(value).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : ''
 
-  const dirty =
-    config !== null && (urlDraft.trim() !== config.remoteUrl || nameDraft.trim() !== config.machineName)
-
-  const formatDate = (value: string | null) =>
-    value ? new Date(value).toLocaleString(i18n.language) : t('sync.never')
-
-  const save = async () => {
-    setBusy('save')
+  const setConfig = async (patch: Partial<Pick<SyncConfig, 'machineName' | 'autoIntervalMin' | 'defaultRemoteId'>>) => {
     setError(null)
     setNotice(null)
-    const result = await window.api.invoke<IpcResult<SyncConfig>>('sync:set-config', {
-      remoteUrl: urlDraft,
-      machineName: nameDraft
-    })
-    setBusy(null)
-    if (result.success && result.data) applyConfig(result.data)
+    const result = await window.api.invoke<IpcResult<SyncConfig>>('sync:set-config', patch)
+    if (result.success && result.data) useSyncStore.getState().setConfig(result.data)
     else setError(result.error || 'Error')
   }
 
-  const test = async () => {
+  const saveName = async () => {
+    setBusy('save')
+    await setConfig({ machineName: nameDraft })
+    setBusy(null)
+  }
+
+  const testNew = async () => {
     setBusy('test')
     setError(null)
     setNotice(null)
-    const result = await window.api.invoke<IpcResult<{ refs: number; files: number }>>(
-      'sync:test',
-      urlDraft.trim()
-    )
+    const result = await window.api.invoke<IpcResult<{ files: number }>>('sync:test', newUrl.trim())
     setBusy(null)
     if (result.success && result.data) setNotice(t('sync.testOk', { files: result.data.files }))
     else setError(result.error || 'Error')
   }
 
-  const run = async (direction: 'push' | 'pull') => {
-    if (dirty) await save()
-    setBusy(direction)
+  const addRemote = async () => {
+    setBusy('add')
     setError(null)
     setNotice(null)
-    const result = await window.api.invoke<IpcResult<SyncReport>>(`sync:${direction}`)
+    const result = await window.api.invoke<IpcResult<SyncRemote>>('sync:add-remote', { url: newUrl, name: newName })
     setBusy(null)
-    if (result.success && result.data) {
-      setReport(result.data)
-      const refreshed = await window.api.invoke<IpcResult<SyncConfig>>('sync:get-config')
-      if (refreshed.success && refreshed.data) setConfig(refreshed.data)
-      if (direction === 'pull') {
-        await Promise.all([useFileStore.getState().loadFiles(), useFileStore.getState().loadTags()])
-        useWatcherStore.getState().refreshChangedFileIds()
-      }
-    } else {
+    if (!result.success) {
       setError(result.error || 'Error')
+      return
     }
+    setNewUrl('')
+    setNewName('')
+    await useSyncStore.getState().load()
   }
 
-  if (!config) return null
-
-  const issues = report ? [...report.errors, ...report.conflicts, ...report.deletedRemotely] : []
+  const unassigned = files.filter((f) => !f.syncRemoteId || !config.remotes.some((r) => r.id === f.syncRemoteId)).length
 
   return (
-    <div className="bg-card border border-border rounded-xl p-4">
-      <div className="flex items-center gap-2 mb-3">
-        <GitBranch className="w-4 h-4 text-muted-foreground" />
-        <h3 className="text-sm font-semibold">{t('sync.label')}</h3>
+    <div className="bg-card border border-border rounded-xl p-4 space-y-4">
+      <div>
+        <div className="flex items-center gap-2 mb-2">
+          <GitBranch className="w-4 h-4 text-muted-foreground" />
+          <h3 className="text-sm font-semibold">{t('sync.label')}</h3>
+        </div>
+        <p className="text-xs text-muted-foreground">{t('sync.description')}</p>
+        <p className="text-[11px] text-muted-foreground mt-1.5">{t('sync.remoteHint')}</p>
       </div>
-      <p className="text-xs text-muted-foreground mb-3">{t('sync.description')}</p>
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_200px] mb-3">
+      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         <div>
-          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-            {t('sync.remoteUrl')}
-          </label>
-          <input
-            value={urlDraft}
-            onChange={(e) => setUrlDraft(e.target.value)}
-            placeholder="git@github.com:user/sge-data.git"
-            spellCheck={false}
-            autoComplete="off"
-            className="w-full px-2.5 py-1.5 text-xs font-mono bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
-          />
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('sync.machineName')}</label>
+          <div className="flex gap-1.5">
+            <input
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
+            />
+            {nameDraft.trim() !== config.machineName && (
+              <button
+                onClick={() => void saveName()}
+                disabled={busy !== null || !nameDraft.trim()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs bg-secondary rounded-md hover:bg-muted disabled:opacity-40"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {t('sync.save')}
+              </button>
+            )}
+          </div>
         </div>
         <div>
-          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-            {t('sync.machineName')}
+          <label htmlFor="sync-default-remote" className="text-xs font-medium text-muted-foreground mb-1.5 block">
+            {t('sync.remotes.defaultLabel')}
           </label>
-          <input
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
-          />
+          <select
+            id="sync-default-remote"
+            value={config.defaultRemoteId ?? ''}
+            onChange={(e) => void setConfig({ defaultRemoteId: e.target.value || null })}
+            className="w-full px-2 py-1.5 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
+          >
+            <option value="">{t('sync.remotes.none')}</option>
+            {config.remotes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+            {config.defaultRemoteId && !config.remotes.some((r) => r.id === config.defaultRemoteId) && (
+              <option value={config.defaultRemoteId}>{t('sync.remotes.firstToAdd')}</option>
+            )}
+          </select>
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground mb-3">{t('sync.remoteHint')}</p>
 
-      <div className="flex flex-wrap gap-2 mb-3">
-        <button
-          onClick={save}
-          disabled={!dirty || busy !== null}
-          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-secondary rounded-lg hover:bg-muted disabled:opacity-40 transition-colors"
-        >
-          <Save className="w-3.5 h-3.5" />
-          {t('sync.save')}
-        </button>
-        <button
-          onClick={test}
-          disabled={!urlDraft.trim() || busy !== null}
-          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-secondary rounded-lg hover:bg-muted disabled:opacity-40 transition-colors"
-        >
-          <PlugZap className="w-3.5 h-3.5" />
-          {busy === 'test' ? t('sync.working') : t('sync.test')}
-        </button>
-        <button
-          onClick={() => run('push')}
-          disabled={!urlDraft.trim() || busy !== null}
-          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-40 transition-colors"
-        >
-          <CloudUpload className="w-3.5 h-3.5" />
-          {busy === 'push' ? t('sync.working') : t('sync.push')}
-        </button>
-        <button
-          onClick={() => run('pull')}
-          disabled={!urlDraft.trim() || busy !== null}
-          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-40 transition-colors"
-        >
-          <CloudDownload className="w-3.5 h-3.5" />
-          {busy === 'pull' ? t('sync.working') : t('sync.pull')}
-        </button>
-      </div>
-
-      <p className="text-[11px] text-muted-foreground">
-        {t('sync.lastPush')}: {formatDate(config.lastPushAt)} · {t('sync.lastPull')}:{' '}
-        {formatDate(config.lastPullAt)}
-      </p>
-
-      <div className="mt-3 pt-3 border-t border-border space-y-2">
+      <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <Timer className="w-3.5 h-3.5 text-muted-foreground" />
           <label htmlFor="sync-auto-interval" className="text-xs font-medium">
@@ -236,7 +144,7 @@ export function SyncSettings() {
           <select
             id="sync-auto-interval"
             value={config.autoIntervalMin}
-            onChange={(e) => void changeInterval(Number(e.target.value))}
+            onChange={(e) => void setConfig({ autoIntervalMin: Number(e.target.value) })}
             className="px-2 py-1 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
           >
             {INTERVALS.map((m) => (
@@ -251,71 +159,76 @@ export function SyncSettings() {
               {t('sync.auto.running')}
             </span>
           )}
+          {auto?.enabled && !auto.running && auto.nextRunAt && (
+            <span className="text-[11px] text-muted-foreground">{t('sync.auto.next', { time: formatTime(auto.nextRunAt) })}</span>
+          )}
         </div>
         <p className="text-[11px] text-muted-foreground">{t('sync.auto.hint')}</p>
-        {auto?.enabled && !auto.running && (
-          <p className="text-[11px] text-muted-foreground">
-            {auto.lastSuccessAt && `${t('sync.auto.lastOk', { time: formatTime(auto.lastSuccessAt) })} · `}
-            {auto.nextRunAt && t('sync.auto.next', { time: formatTime(auto.nextRunAt) })}
-            {auto.lastIssues > 0 && ` · ${t('sync.auto.issues', { count: auto.lastIssues })}`}
-          </p>
-        )}
-        {!config.remoteUrl && config.autoIntervalMin > 0 && (
-          <p className="text-[11px] text-muted-foreground">{t('sync.auto.needsRemote')}</p>
-        )}
-        {auto?.lastError && (
-          <div className="flex items-start gap-2 p-2.5 bg-warning/10 border border-warning/30 rounded-lg text-xs text-warning">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span className="break-all select-text">
-              {t('sync.auto.failed', { count: auto.failures, time: formatTime(auto.lastRunAt) })} {auto.lastError}
-            </span>
-          </div>
+      </div>
+
+      <div className="space-y-2">
+        <h4 className="text-xs font-semibold">{t('sync.remotes.title')}</h4>
+        {config.remotes.length === 0 && <p className="text-xs text-muted-foreground">{t('sync.remotes.empty')}</p>}
+        {config.remotes.map((remote) => (
+          <SyncRemoteCard
+            key={`${remote.id}-${remote.url}-${remote.name}`}
+            remote={remote}
+            auto={auto?.remotes[remote.id]}
+            fileCount={filesPerRemote.get(remote.id) ?? 0}
+            isDefault={config.defaultRemoteId === remote.id}
+          />
+        ))}
+        {config.remotes.length > 0 && unassigned > 0 && (
+          <p className="text-[11px] text-muted-foreground">{t('sync.remotes.unassigned', { count: unassigned })}</p>
         )}
       </div>
 
-      {notice && <p className="text-xs text-success mt-2">{notice}</p>}
-      {error && (
-        <div className="flex items-start gap-2 p-2.5 mt-2 bg-destructive/10 border border-destructive/30 rounded-lg text-xs text-destructive">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span className="break-all">{error}</span>
+      <div className="border border-dashed border-border rounded-lg p-3 space-y-2">
+        <h4 className="text-xs font-semibold">{t('sync.remotes.add')}</h4>
+        <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder={t('sync.remotes.namePlaceholder')}
+            className="px-2.5 py-1.5 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
+          />
+          <input
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            placeholder="git@github.com:user/sge-data.git"
+            spellCheck={false}
+            autoComplete="off"
+            className="px-2.5 py-1.5 text-xs font-mono bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
+          />
         </div>
-      )}
+        <p className="text-[11px] text-muted-foreground">
+          {config.remotes.length === 0 ? t('sync.remotes.addFirstHint') : t('sync.remotes.addHint')}
+        </p>
+        <div className="flex gap-1.5">
+          <button
+            onClick={() => void testNew()}
+            disabled={!newUrl.trim() || busy !== null}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-secondary rounded-lg hover:bg-muted disabled:opacity-40"
+          >
+            <PlugZap className="w-3.5 h-3.5" />
+            {busy === 'test' ? t('sync.working') : t('sync.test')}
+          </button>
+          <button
+            onClick={() => void addRemote()}
+            disabled={!newUrl.trim() || busy !== null}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-40"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t('sync.remotes.addButton')}
+          </button>
+        </div>
+      </div>
 
-      {report && (
-        <div className="mt-3 p-3 bg-secondary/50 border border-border rounded-lg text-xs space-y-1.5">
-          <p className="font-medium">
-            {report.direction === 'push'
-              ? t('sync.pushSummary', { pushed: report.pushed, upToDate: report.upToDate })
-              : t('sync.pullSummary', {
-                  created: report.created,
-                  updated: report.updated,
-                  fastForwarded: report.fastForwarded
-                })}
-          </p>
-          {report.incoming && report.incoming.length > 0 && (
-            <p className="text-primary">{t('sync.incomingSummary', { count: report.incoming.length })}</p>
-          )}
-          {issues.length === 0 ? (
-            <p className="text-muted-foreground">{t('sync.noIssues')}</p>
-          ) : (
-            <ul className="space-y-1 max-h-48 overflow-y-auto">
-              {report.errors.map((i) => (
-                <li key={`e-${i.fileId}-${i.detail}`} className="text-destructive break-all">
-                  {t('sync.issueError')} · {i.fileName}: {i.detail}
-                </li>
-              ))}
-              {report.conflicts.map((i) => (
-                <li key={`c-${i.fileId}-${i.detail}`} className="text-warning break-all">
-                  {t('sync.issueConflict')} · {i.fileName}: {i.detail}
-                </li>
-              ))}
-              {report.deletedRemotely.map((i) => (
-                <li key={`d-${i.fileId}`} className="text-muted-foreground break-all">
-                  {t('sync.issueDeleted', { name: i.fileName })}
-                </li>
-              ))}
-            </ul>
-          )}
+      {notice && <p className="text-xs text-success">{notice}</p>}
+      {error && (
+        <div className="flex items-start gap-2 p-2.5 bg-destructive/10 border border-destructive/30 rounded-lg text-xs text-destructive">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span className="break-all select-text">{error}</span>
         </div>
       )}
     </div>

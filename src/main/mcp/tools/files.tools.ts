@@ -11,6 +11,7 @@ export interface FileRowLike {
   alias: string
   type: string
   use_auto_icon: number
+  sync_remote_id?: string | null
   created_at: string
   updated_at: string
   tags?: Array<{ name: string }>
@@ -23,6 +24,7 @@ export function summarizeFile(file: FileRowLike, pending?: Set<string>) {
     alias: file.alias,
     type: file.type,
     tags: tagNames(file.tags),
+    syncRemoteId: file.sync_remote_id ?? null,
     hasPendingChanges: pending ? pending.has(file.id) : undefined,
     createdAt: file.created_at,
     updatedAt: file.updated_at

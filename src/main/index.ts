@@ -143,8 +143,8 @@ app.whenReady().then(async () => {
   )
   autoSync = new AutoSync({
     config: () => readSyncConfig(),
-    pull: () => syncService.pull(),
-    push: () => syncService.push(),
+    pull: (remoteId) => syncService.pull(remoteId),
+    push: (remoteId) => syncService.push(remoteId),
     isBusyError: (error) => error instanceof Error && error.message === SYNC_BUSY_MESSAGE,
     describe: (error) => describeError(error),
     onStatus: (status) => pushEvent('sync:auto-status', status),
@@ -224,6 +224,7 @@ app.whenReady().then(async () => {
     repoService,
     syncService,
     autoSync,
+    syncApproval: new ApprovalGate(askInWindow, () => app.getLocale()),
     kbService,
     kbSyncService,
     kbRepoService,

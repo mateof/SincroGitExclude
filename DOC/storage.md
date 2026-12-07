@@ -67,7 +67,23 @@ None of them travels in a ZIP export or through remote sync.
 
 ## Remote sync
 
-Configured in **Settings → Remote sync** with a git URL. Authentication uses this computer's git setup (SSH keys or a credential helper); the app stores no passwords or tokens.
+Configured in **Settings → Remote sync**. Authentication uses this computer's git setup (SSH keys or a credential helper); the app stores no passwords or tokens.
+
+### Several remotes
+
+You can add more than one remote, for example one shared with your team and another one for yourself. The rules:
+
+- **Each managed file syncs with one remote at most**, chosen in **Edit** on the file (or when creating it). A file without a remote stays on this computer only.
+- **Each remote only receives its own files**: their history, their metadata, their deletion records and only the deployments of those files. A team remote never learns the paths of your personal projects.
+- **New files go to the remote of new files** chosen in the settings, or to none.
+- **Moving a file to a remote uploads its whole history on the next push, and the app cannot take it back.** Moving it away stops syncing it there; what was already pushed stays in that repository.
+- **Removing a remote** leaves its files on this computer, without a remote. Nothing is deleted from the remote repository.
+- Pull only brings files that are new here or that belong to that remote here. A file this computer assigned to another remote, or to none, is left alone.
+- Automatic sync goes through every remote; one that cannot be reached (a work remote without VPN) backs off on its own and does not hold back the others.
+
+The first remote keeps the id `sge`. When upgrading, the single remote of older versions becomes that first remote and every existing file stays assigned to it, so nothing changes until you add another one. Older versions do not understand the new `sync.json`: going back to one turns sync off instead of pushing every file to the first remote.
+
+When an assistant adds a remote, changes its URL, moves a file to a remote or changes the remote of new files through MCP, the app asks you in a dialog first.
 
 ### Layout of the remote
 
@@ -79,7 +95,7 @@ The remote is a plain git repository; every name starts with `sge/` so it does n
 | `refs/tags/sge/files/<fileId>/<tag>` | Their tags |
 | `refs/heads/sge/meta` | One commit per change of `meta.json` |
 
-`meta.json` holds:
+Each remote keeps its own copy of the metadata locally: `sync-meta.git` for the first remote and `sync-meta-<remoteId>.git` for the rest, in the default data folder. `meta.json` holds:
 
 - `files`: name, alias, type, icon setting, ignore patterns, tags (name and color), and the time of the last metadata change.
 - `tombstones`: files deleted on some machine, with the deletion time.

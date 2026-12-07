@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
-import { AutoSync, nextDelayMs, normalizeInterval, type AutoSyncDeps, type AutoSyncStatus } from '../src/main/sync/auto-sync'
+import { AutoSync, nextDelayMs, normalizeInterval, type AutoSyncDeps } from '../src/main/sync/auto-sync'
 import type { IncomingChange } from '../src/main/sync/incoming'
 
 const MIN = 60_000
@@ -27,26 +27,29 @@ function change(commits = 2): IncomingChange {
 function harness(overrides: Partial<AutoSyncDeps> = {}) {
   const timers: Array<{ fn: () => void; ms: number }> = []
   const calls: string[] = []
-  const statuses: AutoSyncStatus[] = []
   const incoming: IncomingChange[][] = []
   let dataChanged = 0
-  const config = { remoteUrl: 'git@nas:sge.git', autoIntervalMin: 15 }
+  let clock = new Date('2026-12-07T08:00:00.000Z').getTime()
+  const config = {
+    remotes: [{ id: 'sge', url: 'git@nas:sge.git' }] as Array<{ id: string; url: string }>,
+    autoIntervalMin: 15
+  }
   const deps: AutoSyncDeps = {
     config: () => config,
-    pull: async () => {
-      calls.push('pull')
+    pull: async (id) => {
+      calls.push(`pull ${id}`)
       return { created: 0, updated: 0, fastForwarded: 0, incoming: [], conflicts: [], errors: [] }
     },
-    push: async () => {
-      calls.push('push')
+    push: async (id) => {
+      calls.push(`push ${id}`)
       return { pushed: 0, conflicts: [], errors: [] }
     },
     isBusyError: (e) => e instanceof Error && e.message === 'busy',
     describe: (e) => (e as Error).message,
-    onStatus: (s) => statuses.push(s),
+    onStatus: () => {},
     onIncoming: (c) => incoming.push(c),
     onDataChanged: () => dataChanged++,
-    now: () => new Date('2026-12-07T08:00:00.000Z'),
+    now: () => new Date(clock),
     setTimer: (fn, ms) => {
       timers.push({ fn, ms })
       return timers.length as unknown as ReturnType<typeof setTimeout>
@@ -55,7 +58,17 @@ function harness(overrides: Partial<AutoSyncDeps> = {}) {
     ...overrides
   }
   const auto = new AutoSync(deps)
-  return { auto, timers, calls, statuses, incoming, config, data: () => dataChanged }
+  return {
+    auto,
+    timers,
+    calls,
+    incoming,
+    config,
+    data: () => dataChanged,
+    advance: (minutes: number) => {
+      clock += minutes * MIN
+    }
+  }
 }
 
 describe('nextDelayMs', () => {
@@ -88,10 +101,10 @@ describe('AutoSync', () => {
   it('pulls before pushing, so shared branches are fast-forwarded before they are pushed', async () => {
     const h = harness()
     await h.auto.run()
-    expect(h.calls).toEqual(['pull', 'push'])
+    expect(h.calls).toEqual(['pull sge', 'push sge'])
   })
 
-  it('does nothing and schedules nothing without a remote or with the interval off', async () => {
+  it('does nothing and schedules nothing without remotes or with the interval off', async () => {
     const h = harness()
     h.config.autoIntervalMin = 0
     h.auto.start()
@@ -117,18 +130,70 @@ describe('AutoSync', () => {
     expect(h.data()).toBe(0)
   })
 
-  it('keeps the last error in the status and backs off instead of failing loudly every time', async () => {
+  it('keeps the last error of a remote and skips it until its backoff is over', async () => {
+    let attempts = 0
     const h = harness({
       pull: async () => {
+        attempts++
         throw new Error('Failed to connect to nas port 443')
       }
     })
     await h.auto.run()
+    expect(h.auto.getStatus().remotes.sge).toMatchObject({
+      failures: 1,
+      lastError: 'Failed to connect to nas port 443',
+      retryAfter: '2026-12-07T08:30:00.000Z'
+    })
+    h.advance(15)
     await h.auto.run()
-    const status = h.auto.getStatus()
-    expect(status.failures).toBe(2)
-    expect(status.lastError).toBe('Failed to connect to nas port 443')
-    expect(h.timers.at(-1)!.ms).toBe(60 * MIN)
+    expect(attempts).toBe(1)
+    h.advance(15)
+    await h.auto.run()
+    expect(attempts).toBe(2)
+    expect(h.auto.getStatus().remotes.sge.failures).toBe(2)
+  })
+
+  it('keeps syncing the other remotes when one cannot be reached', async () => {
+    const h = harness({
+      pull: async (id) => {
+        h.calls.push(`pull ${id}`)
+        if (id === 'team') throw new Error('VPN is off')
+        return { created: 0, updated: 0, fastForwarded: 0, incoming: [], conflicts: [], errors: [] }
+      }
+    })
+    h.config.remotes = [
+      { id: 'team', url: 'git@team:sge.git' },
+      { id: 'sge', url: 'git@nas:sge.git' }
+    ]
+    await h.auto.run()
+    h.advance(15)
+    await h.auto.run()
+    expect(h.calls).toEqual(['pull team', 'pull sge', 'push sge', 'pull sge', 'push sge'])
+    expect(h.auto.getStatus().remotes.sge.lastError).toBeNull()
+    expect(h.auto.getStatus().remotes.team.lastError).toBe('VPN is off')
+  })
+
+  it('forgets the status of a remote once it is removed', async () => {
+    const h = harness()
+    await h.auto.run()
+    h.config.remotes = []
+    h.auto.reschedule()
+    expect(h.auto.getStatus().remotes).toEqual({})
+  })
+
+  it('retries every remote right away after waking from sleep', async () => {
+    let fail = true
+    const h = harness({
+      pull: async () => {
+        if (fail) throw new Error('offline')
+        return { created: 0, updated: 0, fastForwarded: 0, incoming: [], conflicts: [], errors: [] }
+      }
+    })
+    await h.auto.run()
+    fail = false
+    h.auto.onResume()
+    await h.auto.run()
+    expect(h.auto.getStatus().remotes.sge).toMatchObject({ failures: 0, lastError: null, retryAfter: null })
   })
 
   it('does not push when the pull failed', async () => {
@@ -151,8 +216,9 @@ describe('AutoSync', () => {
     })
     await h.auto.run()
     fail = false
+    h.advance(30)
     await h.auto.run()
-    expect(h.auto.getStatus()).toMatchObject({ failures: 0, lastError: null })
+    expect(h.auto.getStatus().remotes.sge).toMatchObject({ failures: 0, lastError: null })
     expect(h.timers.at(-1)!.ms).toBe(15 * MIN)
   })
 
@@ -163,7 +229,7 @@ describe('AutoSync', () => {
       }
     })
     await h.auto.run()
-    expect(h.auto.getStatus()).toMatchObject({ failures: 0, lastError: null })
+    expect(h.auto.getStatus().remotes.sge).toMatchObject({ failures: 0, lastError: null })
     expect(h.timers.at(-1)!.ms).toBe(MIN)
   })
 
@@ -172,7 +238,7 @@ describe('AutoSync', () => {
       push: async () => ({ pushed: 1, conflicts: [{}], errors: [{}, {}] })
     })
     await h.auto.run()
-    expect(h.auto.getStatus().lastIssues).toBe(3)
+    expect(h.auto.getStatus().remotes.sge.lastIssues).toBe(3)
   })
 
   it('runs soon after the app starts and after waking from sleep', () => {

@@ -203,7 +203,7 @@ export function registerConfigTools(ctx: ToolContext): void {
     {
       title: 'Remote sync settings',
       description:
-        'Remote repository URL, this machine name, when it last pushed and pulled, and the automatic sync: interval, last run, next run and last error.',
+        'This machine name, the sync remotes (id, name, URL, last push and pull), the remote new files go to (defaultRemoteId), and the automatic sync: interval, last and next run, and per remote the last error. Every managed file syncs with one remote at most (syncRemoteId in list_files / get_file).',
       inputSchema: {}
     },
     async () => ({ ...(await call<object>('sync:get-config')), automatic: await call('sync:auto-status') })
@@ -215,26 +215,82 @@ export function registerConfigTools(ctx: ToolContext): void {
     {
       title: 'Configure remote sync',
       description:
-        "Set the git URL every managed file is synced to (SSH or HTTPS, authenticated with this machine's git setup), the name other machines see, and how often to pull and push committed history on its own (autoIntervalMin: 0 turns it off). Automatic sync never commits and never changes deployed files.",
+        'Set the name other machines see, how often to pull and push committed history on its own (autoIntervalMin: 0 turns it off; it never commits and never changes deployed files) and the remote new files go to (defaultRemoteId, null for none). Changing defaultRemoteId asks the person in the app window.',
       inputSchema: {
-        remoteUrl: z.string().optional(),
         machineName: z.string().optional(),
-        autoIntervalMin: z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(30), z.literal(60), z.literal(180)]).optional()
+        autoIntervalMin: z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(30), z.literal(60), z.literal(180)]).optional(),
+        defaultRemoteId: z.string().nullable().optional()
       }
     },
     async (patch) => call('sync:set-config', patch),
     { idempotent: true }
   )
 
+  writeTool(
+    ctx,
+    'add_sync_remote',
+    {
+      title: 'Add a sync remote',
+      description:
+        "Add a git repository to sync managed files with (SSH or HTTPS, authenticated with this machine's git setup), for example one shared with a team and another one personal. Nothing is uploaded until files are assigned to it with set_file_sync_remote. The person approves it in the app window.",
+      inputSchema: { url: z.string(), name: z.string().optional() }
+    },
+    async ({ url, name }) => call('sync:add-remote', { url, name }),
+    { openWorld: true }
+  )
+
+  writeTool(
+    ctx,
+    'update_sync_remote',
+    {
+      title: 'Rename a sync remote or change its URL',
+      description: 'Changing the URL sends every file of that remote there on the next push, so the person approves it in the app window.',
+      inputSchema: { remoteId: z.string(), name: z.string().optional(), url: z.string().optional() }
+    },
+    async ({ remoteId, name, url }) => call('sync:update-remote', remoteId, { name, url }),
+    { idempotent: true }
+  )
+
+  writeTool(
+    ctx,
+    'remove_sync_remote',
+    {
+      title: 'Remove a sync remote',
+      description:
+        'Stop syncing with a remote. Its files stay on this computer but are no longer synced until assigned to another remote. Nothing is deleted from the remote repository.',
+      inputSchema: { remoteId: z.string() }
+    },
+    async ({ remoteId }) => call('sync:remove-remote', remoteId),
+    { destructive: true }
+  )
+
+  writeTool(
+    ctx,
+    'set_file_sync_remote',
+    {
+      title: 'Choose the remote of a managed file',
+      description:
+        'Sync a managed file with one remote, or with none (remoteId null). Its whole history goes up on the next push and cannot be taken back from the app, so moving a file to a remote asks the person in the app window. Leaving a remote does not delete what was already pushed there.',
+      inputSchema: { fileId: z.string(), remoteId: z.string().nullable() }
+    },
+    async ({ fileId, remoteId }) => call('sync:set-file-remote', fileId, remoteId)
+  )
+
   readTool(
     ctx,
     'test_sync_connection',
     {
-      title: 'Test the sync remote',
-      description: 'Check that the remote is reachable and how many files it already holds.',
-      inputSchema: { remoteUrl: z.string().optional().describe('Defaults to the configured one') }
+      title: 'Test a sync remote',
+      description: 'Check that a remote is reachable and how many files it already holds. Pass remoteId for a configured one, or remoteUrl to try a URL before adding it.',
+      inputSchema: { remoteId: z.string().optional(), remoteUrl: z.string().optional() }
     },
-    async ({ remoteUrl }) => call('sync:test', remoteUrl),
+    async ({ remoteId, remoteUrl }) => {
+      if (remoteUrl) return call('sync:test', remoteUrl)
+      const config = await call<{ remotes: Array<{ id: string; url: string }> }>('sync:get-config')
+      const remote = remoteId ? config.remotes.find((r) => r.id === remoteId) : config.remotes.length === 1 ? config.remotes[0] : undefined
+      if (!remote) throw new ToolFailure(`Pass remoteId (${config.remotes.map((r) => r.id).join(', ') || 'none configured'}) or remoteUrl`)
+      return call('sync:test', remote.url)
+    },
     { openWorld: true }
   )
 
@@ -242,12 +298,12 @@ export function registerConfigTools(ctx: ToolContext): void {
     ctx,
     'sync_push',
     {
-      title: 'Push to the remote',
+      title: 'Push to the sync remotes',
       description:
-        'Upload every managed file, its history and metadata. Never overwrites history from another machine: that comes back as a conflict.',
-      inputSchema: {}
+        'Upload the files of a remote (or of every remote when remoteId is omitted) with their history and metadata. Never overwrites history from another machine: that comes back as a conflict.',
+      inputSchema: { remoteId: z.string().optional() }
     },
-    async () => call('sync:push'),
+    async ({ remoteId }) => forEachRemote(remoteId, (id) => call('sync:push', id)),
     { openWorld: true }
   )
 
@@ -255,12 +311,12 @@ export function registerConfigTools(ctx: ToolContext): void {
     ctx,
     'sync_pull',
     {
-      title: 'Pull from the remote',
+      title: 'Pull from the sync remotes',
       description:
-        'Bring files that only exist in the remote, newer metadata and shared history. Branches of deployments on this machine are never moved.',
-      inputSchema: {}
+        'Bring files that only exist in a remote (or in every remote when remoteId is omitted), newer metadata and shared history. Branches of deployments on this machine are never moved.',
+      inputSchema: { remoteId: z.string().optional() }
     },
-    async () => call('sync:pull'),
+    async ({ remoteId }) => forEachRemote(remoteId, (id) => call('sync:pull', id)),
     { openWorld: true }
   )
 
@@ -311,4 +367,19 @@ export function registerConfigTools(ctx: ToolContext): void {
     },
     async ({ fileId, ref }) => call('sync:remote-commits', fileId, ref)
   )
+}
+
+async function forEachRemote(remoteId: string | undefined, fn: (id: string) => Promise<unknown>): Promise<unknown> {
+  if (remoteId) return fn(remoteId)
+  const config = await call<{ remotes: Array<{ id: string }> }>('sync:get-config')
+  if (config.remotes.length === 0) throw new ToolFailure('There are no sync remotes yet: add one with add_sync_remote')
+  const reports: unknown[] = []
+  for (const remote of config.remotes) {
+    try {
+      reports.push(await fn(remote.id))
+    } catch (error) {
+      reports.push({ remoteId: remote.id, error: (error as Error).message })
+    }
+  }
+  return reports
 }

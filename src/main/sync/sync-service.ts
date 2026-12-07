@@ -1,4 +1,5 @@
 import { existsSync, rmSync } from 'fs'
+import { execGit, execGitText } from '../git/git-exec'
 import { v4 as uuidv4 } from 'uuid'
 import log from 'electron-log'
 import { DEFAULT_DATA_DIR } from '../app-paths'
@@ -21,18 +22,26 @@ import {
   remoteFilePrefix,
   remoteTagsOf,
   REMOTE_BRANCH_PREFIX,
+  REMOTE_TAG_PREFIX,
   serializeMeta,
+  metaDeployments,
   type BranchReport,
+  type DeploymentRow,
   type MetaFile,
   type MetaMachine
 } from './sync-engine'
 import {
+  findRemote,
+  metaRepoFor,
+  newRemoteId,
   readSyncConfig,
+  remoteNameFromUrl,
   SYNC_INCOMING_PATH,
-  SYNC_META_REPO,
+  updateRemote,
   validateRemoteUrl,
   writeSyncConfig,
-  type SyncConfig
+  type SyncConfig,
+  type SyncRemote
 } from './sync-config'
 import { normalizeInterval } from './auto-sync'
 import { detectIncoming, IncomingStore, isMergedInto, type IncomingChange, type RemoteDeploymentInfo } from './incoming'
@@ -45,6 +54,8 @@ export interface SyncIssue {
 
 export interface SyncReport {
   direction: 'push' | 'pull'
+  remoteId: string
+  remoteName: string
   pushed: number
   upToDate: number
   created: number
@@ -77,11 +88,14 @@ interface FileRow {
   created_at: string
   updated_at: string
   meta_updated_at: string | null
+  sync_remote_id: string | null
 }
 
-function newReport(direction: 'push' | 'pull'): SyncReport {
+function newReport(direction: 'push' | 'pull', remote: SyncRemote): SyncReport {
   return {
     direction,
+    remoteId: remote.id,
+    remoteName: remote.name,
     pushed: 0,
     upToDate: 0,
     created: 0,
@@ -114,28 +128,97 @@ export class SyncService {
     return readSyncConfig()
   }
 
-  setConfig(patch: { remoteUrl?: string; machineName?: string; autoIntervalMin?: number }): SyncConfig {
+  setConfig(patch: { machineName?: string; autoIntervalMin?: number; defaultRemoteId?: string | null }): SyncConfig {
     const update: Partial<SyncConfig> = {}
     if (patch.autoIntervalMin !== undefined) {
       const interval = normalizeInterval(patch.autoIntervalMin)
       if (interval === null) throw new Error('The automatic sync interval must be 0 (off), 5, 15, 30, 60 or 180 minutes')
       update.autoIntervalMin = interval
     }
-    if (patch.remoteUrl !== undefined) {
-      const error = validateRemoteUrl(patch.remoteUrl)
-      if (error) throw new Error(error)
-      update.remoteUrl = patch.remoteUrl.trim()
-    }
     if (patch.machineName !== undefined) {
       const name = patch.machineName.trim()
       if (!name) throw new Error('The machine name cannot be empty')
       update.machineName = name
     }
+    if (patch.defaultRemoteId !== undefined) {
+      if (patch.defaultRemoteId !== null) findRemote(patch.defaultRemoteId)
+      update.defaultRemoteId = patch.defaultRemoteId
+    }
     return writeSyncConfig(update)
   }
 
-  async testConnection(url?: string): Promise<{ refs: number; files: number }> {
-    const target = this.requireUrl(url)
+  addRemote(input: { name?: string; url: string }): SyncRemote {
+    const url = this.checkUrl(input.url)
+    const config = readSyncConfig()
+    if (config.remotes.some((r) => r.url === url)) throw new Error('That remote is already configured')
+    const remote: SyncRemote = {
+      id: newRemoteId(config.remotes.map((r) => r.id)),
+      name: input.name?.trim() || remoteNameFromUrl(url),
+      url,
+      lastPushAt: null,
+      lastPullAt: null
+    }
+    writeSyncConfig({
+      remotes: [...config.remotes, remote],
+      defaultRemoteId: config.remotes.length === 0 && config.defaultRemoteId === null ? remote.id : config.defaultRemoteId
+    })
+    log.info(`Added sync remote ${remote.id} (${remote.name})`)
+    return remote
+  }
+
+  updateRemote(id: string, patch: { name?: string; url?: string }): SyncRemote {
+    const current = findRemote(id)
+    const next: Partial<SyncRemote> = {}
+    if (patch.name !== undefined) {
+      const name = patch.name.trim()
+      if (!name) throw new Error('The remote name cannot be empty')
+      next.name = name
+    }
+    if (patch.url !== undefined) {
+      const url = this.checkUrl(patch.url)
+      if (readSyncConfig().remotes.some((r) => r.id !== id && r.url === url)) {
+        throw new Error('That remote is already configured')
+      }
+      next.url = url
+    }
+    updateRemote(id, next)
+    return { ...current, ...next }
+  }
+
+  async removeRemote(id: string): Promise<{ removed: string; unassignedFiles: number }> {
+    return this.exclusive(async () => {
+      findRemote(id)
+      const files = this.filesOf(id)
+      getDb().prepare('UPDATE files SET sync_remote_id = NULL WHERE sync_remote_id = ?').run(id)
+      for (const file of files) await this.forgetRemoteState(file.id)
+      const config = readSyncConfig()
+      writeSyncConfig({
+        remotes: config.remotes.filter((r) => r.id !== id),
+        defaultRemoteId: config.defaultRemoteId === id ? null : config.defaultRemoteId
+      })
+      rmSync(metaRepoFor(id), { recursive: true, force: true })
+      log.info(`Removed sync remote ${id}; ${files.length} file(s) are no longer synced`)
+      return { removed: id, unassignedFiles: files.length }
+    })
+  }
+
+  async setFileRemote(fileId: string, remoteId: string | null): Promise<{ fileId: string; remoteId: string | null }> {
+    return this.exclusive(async () => {
+      const row = getDb().prepare('SELECT sync_remote_id FROM files WHERE id = ?').get(fileId) as
+        | { sync_remote_id: string | null }
+        | undefined
+      if (!row) throw new Error('File not found')
+      if (remoteId !== null) findRemote(remoteId)
+      if (row.sync_remote_id === remoteId) return { fileId, remoteId }
+      getDb().prepare('UPDATE files SET sync_remote_id = ? WHERE id = ?').run(remoteId, fileId)
+      await this.forgetRemoteState(fileId)
+      log.info(`File ${fileId} now syncs with ${remoteId ?? 'no remote'}`)
+      return { fileId, remoteId }
+    })
+  }
+
+  async testConnection(url: string): Promise<{ refs: number; files: number }> {
+    const target = this.checkUrl(url)
     const refs = await lsRemote(target, DEFAULT_DATA_DIR)
     const files = new Set(
       [...refs.keys()]
@@ -145,13 +228,16 @@ export class SyncService {
     return { refs: refs.size, files: files.size }
   }
 
-  async push(): Promise<SyncReport> {
+  async push(remoteId: string): Promise<SyncReport> {
     return this.exclusive(async () => {
-      const url = this.requireUrl()
-      const report = newReport('push')
+      const remote = this.requireRemote(remoteId)
+      const url = remote.url
+      const metaRepo = metaRepoFor(remote.id)
+      const report = newReport('push', remote)
       let remoteRefs = await lsRemote(url, DEFAULT_DATA_DIR)
+      const files = this.filesOf(remote.id)
 
-      for (const file of this.listFileRows()) {
+      for (const file of files) {
         const repo = internalRepoPath(file.id)
         if (!existsSync(repo)) continue
         try {
@@ -174,16 +260,16 @@ export class SyncService {
 
       const config = readSyncConfig()
       for (let attempt = 0; attempt < 3; attempt++) {
-        const { meta, parent } = await fetchMeta(SYNC_META_REPO, url, remoteRefs)
+        const { meta, parent } = await fetchMeta(metaRepo, url, remoteRefs)
         const merged = mergeMeta(meta, {
-          files: this.localMetaFiles(),
-          tombstones: this.localTombstones(),
+          files: this.localMetaFiles(files),
+          tombstones: this.localTombstones(remote.id),
           machineId: config.machineId,
-          machine: this.localMachine(config.machineName)
+          machine: this.localMachine(config.machineName, new Set(files.map((f) => f.id)))
         })
         if (meta && serializeMeta(meta) === serializeMeta(merged)) break
         try {
-          await pushMeta(SYNC_META_REPO, url, merged, parent, `Sync from ${config.machineName}`)
+          await pushMeta(metaRepo, url, merged, parent, `Sync from ${config.machineName}`)
           break
         } catch (error) {
           if (!(error instanceof MetaConflictError) || attempt === 2) throw error
@@ -192,21 +278,22 @@ export class SyncService {
       }
 
       report.finishedAt = new Date().toISOString()
-      writeSyncConfig({ lastPushAt: report.finishedAt })
+      updateRemote(remote.id, { lastPushAt: report.finishedAt })
       log.info(
-        `Sync push: ${report.pushed} pushed, ${report.upToDate} up to date, ` +
+        `Sync push to ${remote.name}: ${report.pushed} pushed, ${report.upToDate} up to date, ` +
           `${report.conflicts.length} conflicts, ${report.errors.length} errors`
       )
       return report
     })
   }
 
-  async pull(): Promise<SyncReport> {
+  async pull(remoteId: string): Promise<SyncReport> {
     return this.exclusive(async () => {
-      const url = this.requireUrl()
-      const report = newReport('pull')
+      const remote = this.requireRemote(remoteId)
+      const url = remote.url
+      const report = newReport('pull', remote)
       const remoteRefs = await lsRemote(url, DEFAULT_DATA_DIR)
-      const { meta } = await fetchMeta(SYNC_META_REPO, url, remoteRefs)
+      const { meta } = await fetchMeta(metaRepoFor(remote.id), url, remoteRefs)
 
       if (meta) {
         const ownMachine = readSyncConfig().machineId
@@ -222,13 +309,14 @@ export class SyncService {
           const name = remoteFile.alias || remoteFile.name
           try {
             const existing = local.get(remoteFile.id)
+            if (existing && existing.sync_remote_id !== remote.id) continue
             if (!existing) {
               if (!hasHistory) throw new Error('The remote has metadata but no history for this file')
               const repo = internalRepoPath(remoteFile.id)
               if (existsSync(repo)) throw new Error(`An unregistered internal folder already exists: ${repo}`)
               try {
                 await cloneFile(repo, url, remoteFile.id)
-                this.insertFile(remoteFile)
+                this.insertFile(remoteFile, remote.id)
               } catch (error) {
                 rmSync(repo, { recursive: true, force: true })
                 throw error
@@ -271,6 +359,7 @@ export class SyncService {
         }
 
         for (const [id, file] of local) {
+          if (file.sync_remote_id !== remote.id) continue
           if (!meta.files[id] && meta.tombstones[id]) {
             report.deletedRemotely.push({
               fileId: id,
@@ -284,9 +373,9 @@ export class SyncService {
       changeStatus.invalidateAll()
       this.incomingStore.record(report.incoming)
       report.finishedAt = new Date().toISOString()
-      writeSyncConfig({ lastPullAt: report.finishedAt })
+      updateRemote(remote.id, { lastPullAt: report.finishedAt })
       log.info(
-        `Sync pull: ${report.created} created, ${report.updated} updated, ` +
+        `Sync pull from ${remote.name}: ${report.created} created, ${report.updated} updated, ` +
           `${report.fastForwarded} fast-forwarded, ${report.conflicts.length} conflicts, ${report.errors.length} errors`
       )
       return report
@@ -315,7 +404,11 @@ export class SyncService {
   }
 
   async remoteSources(fileId: string): Promise<RemoteSource[]> {
-    const meta = await readLocalMeta(SYNC_META_REPO)
+    const row = getDb().prepare('SELECT sync_remote_id FROM files WHERE id = ?').get(fileId) as
+      | { sync_remote_id: string | null }
+      | undefined
+    if (!row?.sync_remote_id || !readSyncConfig().remotes.some((r) => r.id === row.sync_remote_id)) return []
+    const meta = await readLocalMeta(metaRepoFor(row.sync_remote_id))
     const repo = internalRepoPath(fileId)
     if (!meta || !existsSync(repo)) return []
 
@@ -360,12 +453,39 @@ export class SyncService {
     }
   }
 
-  private requireUrl(url?: string): string {
-    const target = (url ?? readSyncConfig().remoteUrl).trim()
-    if (!target) throw new Error('Configure the remote repository URL first')
-    const error = validateRemoteUrl(target)
+  private checkUrl(url: unknown): string {
+    const error = validateRemoteUrl(url)
     if (error) throw new Error(error)
+    const target = (url as string).trim()
+    if (!target) throw new Error('The remote repository URL cannot be empty')
     return target
+  }
+
+  private requireRemote(remoteId: string): SyncRemote {
+    const remote = findRemote(remoteId)
+    this.checkUrl(remote.url)
+    return remote
+  }
+
+  private filesOf(remoteId: string): FileRow[] {
+    return getDb().prepare('SELECT * FROM files WHERE sync_remote_id = ?').all(remoteId) as FileRow[]
+  }
+
+  private async forgetRemoteState(fileId: string): Promise<void> {
+    this.incomingStore.dismiss(fileId)
+    const repo = internalRepoPath(fileId)
+    if (!existsSync(repo)) return
+    await this.gitService.withLock(repo, async () => {
+      const refs = (
+        await execGitText(['for-each-ref', '--format=%(refname)', REMOTE_BRANCH_PREFIX, REMOTE_TAG_PREFIX], {
+          cwd: repo
+        })
+      )
+        .split('\n')
+        .filter(Boolean)
+      if (refs.length === 0) return
+      await execGit(['update-ref', '--stdin'], { cwd: repo, input: refs.map((r) => `delete ${r}`).join('\n') + '\n' })
+    })
   }
 
   private listFileRows(): FileRow[] {
@@ -382,8 +502,8 @@ export class SyncService {
       .all(fileId) as Array<{ name: string; color: string }>
   }
 
-  private localMetaFiles(): MetaFile[] {
-    return this.listFileRows().map((f) => ({
+  private localMetaFiles(files: FileRow[]): MetaFile[] {
+    return files.map((f) => ({
       id: f.id,
       name: f.name,
       alias: f.alias,
@@ -396,41 +516,25 @@ export class SyncService {
     }))
   }
 
-  private localTombstones(): Record<string, string> {
-    const rows = getDb().prepare('SELECT file_id, deleted_at FROM sync_tombstones').all() as Array<{
+  private localTombstones(remoteId?: string): Record<string, string> {
+    const rows = (
+      remoteId === undefined
+        ? getDb().prepare('SELECT file_id, deleted_at FROM sync_tombstones').all()
+        : getDb().prepare('SELECT file_id, deleted_at FROM sync_tombstones WHERE remote_id = ?').all(remoteId)
+    ) as Array<{
       file_id: string
       deleted_at: string
     }>
     return Object.fromEntries(rows.map((r) => [r.file_id, r.deleted_at]))
   }
 
-  private localMachine(name: string): MetaMachine {
+  private localMachine(name: string, fileIds: Set<string>): MetaMachine {
     const rows = getDb()
       .prepare(
         'SELECT id, file_id, branch_name, repo_path, file_relative_path, description, is_active FROM deployments'
       )
-      .all() as Array<{
-      id: string
-      file_id: string
-      branch_name: string
-      repo_path: string
-      file_relative_path: string
-      description: string | null
-      is_active: number
-    }>
-    return {
-      name,
-      updatedAt: nowSql(),
-      deployments: rows.map((d) => ({
-        id: d.id,
-        fileId: d.file_id,
-        branch: d.branch_name,
-        repoPath: d.repo_path.replace(/\\/g, '/'),
-        relativePath: d.file_relative_path.replace(/\\/g, '/'),
-        description: d.description,
-        isActive: d.is_active === 1
-      }))
-    }
+      .all() as DeploymentRow[]
+    return { name, updatedAt: nowSql(), deployments: metaDeployments(rows, fileIds) }
   }
 
   private localDeploymentBranches(fileId: string): Set<string> {
@@ -476,12 +580,12 @@ export class SyncService {
     }
   }
 
-  private insertFile(file: MetaFile): void {
+  private insertFile(file: MetaFile, remoteId: string): void {
     const db = getDb()
     db.transaction(() => {
       db.prepare(
-        `INSERT INTO files (id, name, alias, type, use_auto_icon, ignore_patterns, created_at, updated_at, meta_updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)`
+        `INSERT INTO files (id, name, alias, type, use_auto_icon, ignore_patterns, created_at, updated_at, meta_updated_at, sync_remote_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?)`
       ).run(
         file.id,
         file.name,
@@ -490,7 +594,8 @@ export class SyncService {
         file.useAutoIcon ? 1 : 0,
         file.ignorePatterns,
         file.createdAt,
-        file.updatedAt
+        file.updatedAt,
+        remoteId
       )
       this.setTagsByName(file.id, file.tags)
     })()

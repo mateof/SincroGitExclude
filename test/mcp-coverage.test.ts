@@ -114,7 +114,7 @@ function channelsIn(dir: string, pattern: RegExp): Set<string> {
 }
 
 describe('MCP coverage', () => {
-  const ipc = channelsIn(IPC_DIR, /(?:ipcMain\.handle|kbHandle)\(\s*'([a-z-]+:[a-z-]+)'/g)
+  const ipc = channelsIn(IPC_DIR, /(?:ipcMain\.handle|kbHandle|syncHandle)\(\s*'([a-z-]+:[a-z-]+)'/g)
   const mcp = channelsIn(TOOLS_DIR, /'([a-z-]+:[a-z-]+)'/g)
 
   it('offers through MCP everything the app can do, or says why not', () => {

@@ -263,6 +263,16 @@ const migrations: Migration[] = [
 
       CREATE INDEX IF NOT EXISTS idx_kb_sync_log_space ON kb_sync_log(space_id, id);
     `
+  },
+  {
+    version: 14,
+    description: 'Sync remote of each managed file and of each deletion record',
+    up: `
+      ALTER TABLE files ADD COLUMN sync_remote_id TEXT DEFAULT NULL;
+      ALTER TABLE sync_tombstones ADD COLUMN remote_id TEXT DEFAULT NULL;
+      UPDATE files SET sync_remote_id = 'sge';
+      UPDATE sync_tombstones SET remote_id = 'sge';
+    `
   }
 ]
 

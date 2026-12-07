@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { registerChannel, type ChannelHandler } from './channel-registry'
 import log from 'electron-log'
 import { FileService } from '../services/file-service'
@@ -20,7 +20,7 @@ import { registerSnapshotHandlers } from './snapshot-handlers'
 import { registerRepoHandlers } from './repo-handlers'
 import { registerLogHandlers } from './log-handlers'
 import { registerServerHandlers } from './server-handlers'
-import { registerSyncHandlers } from './sync-handlers'
+import { registerSyncHandlers, type DestinationGate } from './sync-handlers'
 import type { AutoSync } from '../sync/auto-sync'
 import { registerMcpHandlers } from './mcp-handlers'
 import { registerPreferencesHandlers } from './preferences-handlers'
@@ -124,6 +124,7 @@ interface Services {
   repoService: RepoService
   syncService: SyncService
   autoSync: AutoSync
+  syncApproval: DestinationGate
   kbService: KbService
   kbSyncService: KbSyncService
   kbRepoService: KbRepoService
@@ -147,7 +148,7 @@ export function registerAllHandlers(services: Services): void {
   registerRepoHandlers(services.repoService, services.gitExcludeService)
   registerLogHandlers()
   registerServerHandlers()
-  registerSyncHandlers(services.syncService, services.autoSync)
+  registerSyncHandlers(services.syncService, services.autoSync, services.syncApproval, () => app.getLocale())
   registerMcpHandlers()
   registerPreferencesHandlers(services.applyPreferences)
   registerKbHandlers(services.kbService)

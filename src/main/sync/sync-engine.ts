@@ -38,6 +38,30 @@ export interface MetaDeployment {
   isActive: boolean
 }
 
+export interface DeploymentRow {
+  id: string
+  file_id: string
+  branch_name: string
+  repo_path: string
+  file_relative_path: string
+  description: string | null
+  is_active: number
+}
+
+export function metaDeployments(rows: DeploymentRow[], fileIds: Set<string>): MetaDeployment[] {
+  return rows
+    .filter((d) => fileIds.has(d.file_id))
+    .map((d) => ({
+      id: d.id,
+      fileId: d.file_id,
+      branch: d.branch_name,
+      repoPath: d.repo_path.replace(/\\/g, '/'),
+      relativePath: d.file_relative_path.replace(/\\/g, '/'),
+      description: d.description,
+      isActive: d.is_active === 1
+    }))
+}
+
 export interface MetaMachine {
   name: string
   updatedAt: string
