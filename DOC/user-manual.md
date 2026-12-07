@@ -130,6 +130,7 @@ When a deployment is **active**:
 | **Commit** | Save the current state of the deployed file as a new version |
 | **Open folder** | Open the deployment location in the system file explorer |
 | **History** | View the commit history for this deployment |
+| **Bring changes** | Bring the changes of another deployment of the same file, on this computer or on another machine (only when there are no uncommitted changes). See [Bringing Changes from Another Deployment](#bringing-changes-from-another-deployment) |
 | **New deployment** | Create a new deployment using this one as the source |
 | **Deactivate** | Stop watching and exclude management (the file remains on disk) |
 
@@ -191,6 +192,15 @@ This will update both the internal repository and the deployed file on disk.
 - **Between commits**: From the history view, select a commit to see what changed.
 
 The diff viewer uses a side-by-side or unified format with syntax highlighting.
+
+### Bringing Changes from Another Deployment
+
+The merge icon on a deployment card opens **Bring changes**. Pick the source: a deployment on **This computer** or, after a Pull with remote sync, one under **Other machines**. Then pick the commit and the mode:
+
+- **Merge** (default) combines both sides from their last common commit, line by line, like git. What only one side changed comes in on its own. When both sides changed the same lines (or the lines right next to each other), the file is a conflict: edit the text until the `<<<<<<<` and `>>>>>>>` markers are gone, or keep one whole version. A file deleted on one side and changed on the other, and binary files changed on both, are decided by picking a side. *See the result* shows the final diff before anything is written.
+- **Replace** puts the files of the chosen commit in place of yours. Your version stays in the history.
+
+Both need a deployment without uncommitted changes: commit or discard them first, so nothing of yours is lost. A merge is saved as a commit with both parents, so the next merge with the same deployment starts from there and does not bring the same conflicts back. If the deployment gets a new commit while the dialog is open, the merge is refused and you preview it again.
 
 ---
 

@@ -98,7 +98,7 @@ The remote is a plain git repository; every name starts with `sge/` so it does n
 3. Names, aliases, icon setting, ignore patterns and tags are updated when the remote copy is newer.
 4. Files deleted on another machine are **not** deleted here: they are listed in the report so you can delete them yourself.
 
-Deployments are not recreated, because their paths only make sense on the machine that made them. After a pull, the **New Deployment** dialog lists them under **Other machines** as a source, with their commits.
+Deployments are not recreated, because their paths only make sense on the machine that made them. After a pull, the **New Deployment** dialog lists them under **Other machines** as a source, with their commits. The **Bring changes** dialog of a deployment card lists them too, to merge their changes into a deployment of this machine (see the user manual).
 
 ## What travels where
 
@@ -179,7 +179,8 @@ Quote `ref:path` arguments: in zsh, `$VAR:a` is a modifier and swallows part of 
 
 ## Limits
 
-- **Diverged branches are not merged by the app.** A conflict appears when two machines commit on the same branch, typically `master` after adding or removing files of a bundle on both. Resolve it in the internal repository (`files/<fileId>` in the data folder) by merging `refs/remotes/sge/<branch>` into the local branch, then push again.
+- **Each machine's deployments live on their own branches**, so editing the same file on two machines is never a push conflict. To combine those edits, use **Bring changes → Merge** on the deployment (or `preview_merge` and `merge_commit` through MCP).
+- **A shared branch that diverged is not merged by the app.** That happens when two machines commit on the same branch, typically `master` after adding or removing files of a bundle on both. Resolve it in the internal repository (`files/<fileId>` in the data folder) by merging `refs/remotes/sge/<branch>` into the local branch, then push again.
 - **Metadata conflicts are decided by time.** The newest change wins, so clocks that are far apart can make an older edit win.
 - **Deleting a file keeps its history in the remote.** It disappears from the metadata, but its branches stay so it can be recovered. To erase it for good, delete the refs by hand: `git push "$URL" --delete $(git ls-remote "$URL" "refs/*/sge/files/<fileId>/*" | cut -f2)`.
 - **The remote grows with every version of every file**, binary files included. A private repository dedicated to this is recommended.

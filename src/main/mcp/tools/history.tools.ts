@@ -68,7 +68,7 @@ export function registerHistoryTools(ctx: ToolContext): void {
     {
       title: 'Compare a deployment with any commit',
       description:
-        "Diff between the latest commit of a deployment and a commit from another deployment of the same file. Use before apply_commit to see what would change.",
+        'Diff between the latest commit of a deployment and any commit of the same managed file: another deployment on this machine (list_commits) or on another machine (list_remote_commits). It shows what apply_commit would replace; to combine both sides use preview_merge.',
       inputSchema: { deploymentId: z.string(), sourceCommit: z.string() }
     },
     async ({ deploymentId, sourceCommit }) =>
@@ -200,11 +200,52 @@ export function registerHistoryTools(ctx: ToolContext): void {
     {
       title: 'Apply a commit from another deployment',
       description:
-        'Bring the files of a commit (usually from another deployment of the same file) into this deployment and commit them. Check first with compare_with_commit.',
+        'Replace the files of this deployment with those of a commit (from another deployment here or on another machine) and commit them. Changes made only on this side are dropped from the deployed files (they stay in history). To keep the changes of both sides use preview_merge and merge_commit instead.',
       inputSchema: { deploymentId: z.string(), sourceCommit: z.string(), message: z.string().optional() }
     },
     async ({ deploymentId, sourceCommit, message }) =>
       call('commits:apply-from', deploymentId, sourceCommit, message)
+  )
+
+  readTool(
+    ctx,
+    'preview_merge',
+    {
+      title: 'Preview a three-way merge',
+      description:
+        'Combine the changes of another commit of the same managed file (another deployment here, or one from another machine via list_remote_commits) with this deployment, line by line, using their last common commit as base. Nothing is written. Returns a summary, the diff of the result, expectedHead to pass to merge_commit, and for every conflict the base, ours (this deployment), theirs and merged text with <<<<<<< / >>>>>>> markers. The deployment must have no uncommitted changes. Pass sourceLabel (for example the machine name) to label the markers.',
+      inputSchema: { deploymentId: z.string(), sourceCommit: z.string(), sourceLabel: z.string().optional() }
+    },
+    async ({ deploymentId, sourceCommit, sourceLabel }) =>
+      call('commits:merge-preview', deploymentId, sourceCommit, sourceLabel)
+  )
+
+  writeTool(
+    ctx,
+    'merge_commit',
+    {
+      title: 'Finish a three-way merge',
+      description:
+        'Merge another commit into this deployment, write the result to the deployed files and record a merge commit with both parents, so later merges start from here. Every conflict reported by preview_merge needs a resolution: take "ours", "theirs" or "delete" (bundles only), or the full final content without conflict markers. Files without conflict can be overridden the same way. Pass expectedHead from preview_merge: if the deployment moved since, nothing is written. Decide conflicts with the person when the right value is not obvious (secrets, URLs, ports).',
+      inputSchema: {
+        deploymentId: z.string(),
+        sourceCommit: z.string(),
+        expectedHead: z.string().optional(),
+        sourceLabel: z.string().optional(),
+        message: z.string().optional(),
+        resolutions: z
+          .array(
+            z.object({
+              path: z.string(),
+              take: z.enum(['ours', 'theirs', 'delete']).optional(),
+              content: z.string().optional()
+            })
+          )
+          .optional()
+      }
+    },
+    async ({ deploymentId, sourceCommit, expectedHead, sourceLabel, message, resolutions }) =>
+      call('commits:merge-from', deploymentId, sourceCommit, { expectedHead, sourceLabel, message, resolutions })
   )
 
   writeTool(

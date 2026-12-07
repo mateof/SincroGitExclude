@@ -265,7 +265,7 @@ export function registerConfigTools(ctx: ToolContext): void {
     {
       title: 'Deployments of other machines',
       description:
-        'Deployments of this file on other machines (after a pull). Their ref can be passed as sourceRemoteRef to create_deployment.',
+        'Deployments of this file on other machines (after a pull). Their ref can be passed as sourceRemoteRef to create_deployment, and their commits (list_remote_commits) to preview_merge, merge_commit, compare_with_commit or apply_commit.',
       inputSchema: { fileId: z.string() }
     },
     async ({ fileId }) => call('sync:remote-sources', fileId)

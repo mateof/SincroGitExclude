@@ -12,6 +12,7 @@ import { ImportService } from '../services/import-service'
 import { registerFileHandlers } from './file-handlers'
 import { registerDeploymentHandlers } from './deployment-handlers'
 import { registerCommitHandlers } from './commit-handlers'
+import { MergeService } from '../services/merge-service'
 import { registerExcludeHandlers } from './exclude-handlers'
 import { registerExportImportHandlers } from './export-import-handlers'
 import { registerAppHandlers } from './app-handlers'
@@ -136,7 +137,7 @@ export function registerAllHandlers(services: Services): void {
 
   registerFileHandlers(services.fileService, services.deploymentService)
   registerDeploymentHandlers(services.deploymentService)
-  registerCommitHandlers(services.commitService)
+  registerCommitHandlers(services.commitService, new MergeService(services.gitService, services.commitService))
   registerExcludeHandlers(services.gitExcludeService, services.gitService)
   registerExportImportHandlers(services.exportService, services.importService)
   registerAppHandlers()

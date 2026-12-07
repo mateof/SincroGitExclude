@@ -13,9 +13,15 @@ const INSTRUCTIONS = `SincroGitExclude versions files that must never be committ
 Model:
 - A managed file is either a single file or a bundle (a folder). Each one has its own internal git history.
 - A deployment places a managed file inside a git repository (targetPath) and usually adds it to that repository's .git/info/exclude so it is never committed there. Every deployment has its own branch of the history.
-- Editing a deployed file leaves uncommitted changes; commit_changes saves them as a new version. Versions move between deployments with compare_with_commit + apply_commit.
+- Editing a deployed file leaves uncommitted changes; commit_changes saves them as a new version.
 - Snapshots are saved automatically between commits while files change.
 - Remote sync pushes and pulls every managed file to a single git repository so other machines can deploy them.
+
+Bringing changes from another deployment or machine (after sync_pull, find them with list_remote_sources + list_remote_commits):
+- preview_merge + merge_commit combine both sides line by line from their common base and keep what each side changed. Prefer this when both sides have changes worth keeping.
+- compare_with_commit + apply_commit replace this deployment's files with the other commit.
+- Both need the deployment without uncommitted changes: commit or discard them first, after asking.
+- When resolving conflicts, explain each one and ask the person when the right value is not obvious.
 
 Getting around: get_overview, then list_files / get_file, or list_deployments with onlyWithChanges. Paths you pass must be absolute paths on this computer.
 

@@ -599,6 +599,7 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
           onOpenChange={(open) => !open && setApplyFromDeployment(null)}
           targetDeployment={applyFromDeployment}
           allDeployments={deployments}
+          isBundle={file.type === 'bundle'}
           onApplied={handleApplied}
         />
       )}

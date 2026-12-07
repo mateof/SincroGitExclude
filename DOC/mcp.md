@@ -46,7 +46,9 @@ Everything the app can do is available, except what only makes sense in front of
 - **Files and bundles**: `list_files`, `get_file`, `create_file`, `create_bundle` (applies ignore patterns while importing a folder), `update_file`, `delete_file`, `set_ignore_patterns`, `add_files_to_bundle`, `remove_files_from_bundle`, `create_file_from_commit`.
 - **Tags**: `list_tags`, `create_tag`, `delete_tag`, `set_tags` (by name; missing tags are created).
 - **Deployments**: `list_deployments`, `get_deployment_status`, `create_deployment` (detects the repository from an absolute path), `set_deployment_active`, `delete_deployment`, `set_deployment_description`, `remove_files_from_deployment`, `set_git_exclude`, `set_gitignore`.
-- **History**: `list_changed_files`, `get_working_diff`, `list_commits`, `get_commit_diff`, `compare_with_commit`, `read_files_at_commit`, `read_current_files`, `commit_changes`, `checkout_commit`, `restore_files_from_commit`, `discard_changes`, `apply_commit`.
+- **History**: `list_changed_files`, `get_working_diff`, `list_commits`, `get_commit_diff`, `compare_with_commit`, `read_files_at_commit`, `read_current_files`, `commit_changes`, `checkout_commit`, `restore_files_from_commit`, `discard_changes`, `apply_commit`, `preview_merge`, `merge_commit`.
+
+  To bring changes from another deployment or machine, `preview_merge` combines both sides from their common commit without writing anything and returns every conflict with its base, ours, theirs and merged text. `merge_commit` finishes it with one resolution per conflict (`take`: `ours`, `theirs` or `delete`, or the final `content`) and the `expectedHead` of the preview. `apply_commit` replaces the files instead of merging them.
 - **Snapshots**: `list_snapshots`, `get_snapshot`, `apply_snapshot`, `deploy_snapshot`.
 - **Repositories**: `list_repos`, `get_repo`, `add_repo`, `remove_repo`, `set_repo_description`, `add_repo_exclude`, `remove_repo_exclude`.
 - **Remote sync**: `get_sync_config`, `configure_sync`, `test_sync_connection`, `sync_push`, `sync_pull`, `list_remote_sources`, `list_remote_commits`.
