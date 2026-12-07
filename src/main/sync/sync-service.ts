@@ -26,7 +26,16 @@ import {
   type MetaFile,
   type MetaMachine
 } from './sync-engine'
-import { readSyncConfig, SYNC_META_REPO, validateRemoteUrl, writeSyncConfig, type SyncConfig } from './sync-config'
+import {
+  readSyncConfig,
+  SYNC_INCOMING_PATH,
+  SYNC_META_REPO,
+  validateRemoteUrl,
+  writeSyncConfig,
+  type SyncConfig
+} from './sync-config'
+import { normalizeInterval } from './auto-sync'
+import { detectIncoming, IncomingStore, isMergedInto, type IncomingChange, type RemoteDeploymentInfo } from './incoming'
 
 export interface SyncIssue {
   fileId: string
@@ -44,6 +53,7 @@ export interface SyncReport {
   conflicts: SyncIssue[]
   errors: SyncIssue[]
   deletedRemotely: SyncIssue[]
+  incoming: IncomingChange[]
   finishedAt: string
 }
 
@@ -80,6 +90,7 @@ function newReport(direction: 'push' | 'pull'): SyncReport {
     conflicts: [],
     errors: [],
     deletedRemotely: [],
+    incoming: [],
     finishedAt: ''
   }
 }
@@ -88,8 +99,11 @@ function nowSql(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19)
 }
 
+export const SYNC_BUSY_MESSAGE = 'A sync is already running'
+
 export class SyncService {
   private running = false
+  private incomingStore = new IncomingStore(SYNC_INCOMING_PATH)
 
   constructor(
     private gitService: GitService,
@@ -100,8 +114,13 @@ export class SyncService {
     return readSyncConfig()
   }
 
-  setConfig(patch: { remoteUrl?: string; machineName?: string }): SyncConfig {
+  setConfig(patch: { remoteUrl?: string; machineName?: string; autoIntervalMin?: number }): SyncConfig {
     const update: Partial<SyncConfig> = {}
+    if (patch.autoIntervalMin !== undefined) {
+      const interval = normalizeInterval(patch.autoIntervalMin)
+      if (interval === null) throw new Error('The automatic sync interval must be 0 (off), 5, 15, 30, 60 or 180 minutes')
+      update.autoIntervalMin = interval
+    }
     if (patch.remoteUrl !== undefined) {
       const error = validateRemoteUrl(patch.remoteUrl)
       if (error) throw new Error(error)
@@ -190,6 +209,8 @@ export class SyncService {
       const { meta } = await fetchMeta(SYNC_META_REPO, url, remoteRefs)
 
       if (meta) {
+        const ownMachine = readSyncConfig().machineId
+        const detectedAt = new Date().toISOString()
         const tombstones = this.localTombstones()
         const local = new Map(this.listFileRows().map((f) => [f.id, f]))
 
@@ -218,11 +239,23 @@ export class SyncService {
 
             if (hasHistory) {
               const repo = internalRepoPath(remoteFile.id)
-              const branchReports = await this.gitService.withLock(repo, async () => {
+              const { branchReports, found } = await this.gitService.withLock(repo, async () => {
+                const before = await remoteBranchesOf(repo)
                 await fetchFile(repo, url, remoteFile.id)
-                return integrateFile(repo, this.localDeploymentBranches(remoteFile.id))
+                const branchReports = await integrateFile(repo, this.localDeploymentBranches(remoteFile.id))
+                const found = await detectIncoming({
+                  repo,
+                  fileId: remoteFile.id,
+                  fileName: name,
+                  before,
+                  after: await remoteBranchesOf(repo),
+                  deployments: otherMachineDeployments(meta.machines, remoteFile.id, ownMachine),
+                  now: detectedAt
+                })
+                return { branchReports, found }
               })
               this.collectBranchReports(report, remoteFile.id, name, branchReports)
+              report.incoming.push(...found)
             }
 
             if (remoteFile.updatedAt > (existing.meta_updated_at ?? existing.updated_at)) {
@@ -249,6 +282,7 @@ export class SyncService {
       }
 
       changeStatus.invalidateAll()
+      this.incomingStore.record(report.incoming)
       report.finishedAt = new Date().toISOString()
       writeSyncConfig({ lastPullAt: report.finishedAt })
       log.info(
@@ -257,6 +291,27 @@ export class SyncService {
       )
       return report
     })
+  }
+
+  async incoming(fileId?: string): Promise<IncomingChange[]> {
+    const all = this.incomingStore.read()
+    const existing = new Set(this.listFileRows().map((f) => f.id))
+    const kept: IncomingChange[] = []
+    for (const change of all) {
+      if (!existing.has(change.fileId)) continue
+      const repo = internalRepoPath(change.fileId)
+      if (!existsSync(repo)) continue
+      const merged = await this.gitService.withLock(repo, () =>
+        isMergedInto(repo, change.head, [...this.localDeploymentBranches(change.fileId)])
+      )
+      if (!merged) kept.push(change)
+    }
+    if (kept.length !== all.length) this.incomingStore.replace(kept)
+    return fileId ? kept.filter((c) => c.fileId === fileId) : kept
+  }
+
+  dismissIncoming(fileId: string, branch?: string): boolean {
+    return this.incomingStore.dismiss(fileId, branch)
   }
 
   async remoteSources(fileId: string): Promise<RemoteSource[]> {
@@ -296,7 +351,7 @@ export class SyncService {
   }
 
   private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.running) throw new Error('A sync is already running')
+    if (this.running) throw new Error(SYNC_BUSY_MESSAGE)
     this.running = true
     try {
       return await fn()
@@ -451,4 +506,26 @@ export class SyncService {
       this.setTagsByName(file.id, file.tags)
     })()
   }
+}
+
+function otherMachineDeployments(
+  machines: Record<string, MetaMachine>,
+  fileId: string,
+  ownMachine: string
+): Map<string, RemoteDeploymentInfo> {
+  const result = new Map<string, RemoteDeploymentInfo>()
+  for (const [machineId, machine] of Object.entries(machines)) {
+    if (machineId === ownMachine) continue
+    for (const d of machine.deployments) {
+      if (d.fileId !== fileId) continue
+      result.set(d.branch, {
+        branch: d.branch,
+        machineId,
+        machineName: machine.name,
+        repoPath: d.repoPath,
+        relativePath: d.relativePath
+      })
+    }
+  }
+  return result
 }

@@ -14,6 +14,7 @@ import { FileContentModal, type FileContentEntry } from '@/components/diff/FileC
 import { DeleteConfirmDialog } from '@/components/deployments/DeleteConfirmDialog'
 import { ApplyFromDialog } from '@/components/deployments/ApplyFromDialog'
 import { PartialDeployDialog } from '@/components/deployments/PartialDeployDialog'
+import { IncomingBanner } from '@/components/deployments/IncomingBanner'
 import type { Deployment, CommitInfo, IpcResult } from '@/types'
 import { Pencil, Trash2, ArrowLeft, FolderArchive, HardDrive, GitBranch, EyeOff } from 'lucide-react'
 
@@ -450,6 +451,8 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
           </button>
         </div>
       </div>
+
+      <IncomingBanner fileId={fileId} deployments={deployments} onBring={setApplyFromDeployment} />
 
       {/* Tabs */}
       <div className="flex items-center gap-1 mb-4 border-b border-border">

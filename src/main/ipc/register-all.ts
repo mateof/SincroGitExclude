@@ -21,6 +21,7 @@ import { registerRepoHandlers } from './repo-handlers'
 import { registerLogHandlers } from './log-handlers'
 import { registerServerHandlers } from './server-handlers'
 import { registerSyncHandlers } from './sync-handlers'
+import type { AutoSync } from '../sync/auto-sync'
 import { registerMcpHandlers } from './mcp-handlers'
 import { registerPreferencesHandlers } from './preferences-handlers'
 import { registerKbHandlers } from './kb-handlers'
@@ -122,6 +123,7 @@ interface Services {
   snapshotService: SnapshotService
   repoService: RepoService
   syncService: SyncService
+  autoSync: AutoSync
   kbService: KbService
   kbSyncService: KbSyncService
   kbRepoService: KbRepoService
@@ -145,7 +147,7 @@ export function registerAllHandlers(services: Services): void {
   registerRepoHandlers(services.repoService, services.gitExcludeService)
   registerLogHandlers()
   registerServerHandlers()
-  registerSyncHandlers(services.syncService)
+  registerSyncHandlers(services.syncService, services.autoSync)
   registerMcpHandlers()
   registerPreferencesHandlers(services.applyPreferences)
   registerKbHandlers(services.kbService)

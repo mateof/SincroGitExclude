@@ -202,10 +202,11 @@ export function registerConfigTools(ctx: ToolContext): void {
     'get_sync_config',
     {
       title: 'Remote sync settings',
-      description: 'Remote repository URL, this machine name and when it last pushed and pulled.',
+      description:
+        'Remote repository URL, this machine name, when it last pushed and pulled, and the automatic sync: interval, last run, next run and last error.',
       inputSchema: {}
     },
-    async () => call('sync:get-config')
+    async () => ({ ...(await call<object>('sync:get-config')), automatic: await call('sync:auto-status') })
   )
 
   writeTool(
@@ -214,8 +215,12 @@ export function registerConfigTools(ctx: ToolContext): void {
     {
       title: 'Configure remote sync',
       description:
-        "Set the git URL every managed file is synced to (SSH or HTTPS, authenticated with this machine's git setup) and the name other machines see.",
-      inputSchema: { remoteUrl: z.string().optional(), machineName: z.string().optional() }
+        "Set the git URL every managed file is synced to (SSH or HTTPS, authenticated with this machine's git setup), the name other machines see, and how often to pull and push committed history on its own (autoIntervalMin: 0 turns it off). Automatic sync never commits and never changes deployed files.",
+      inputSchema: {
+        remoteUrl: z.string().optional(),
+        machineName: z.string().optional(),
+        autoIntervalMin: z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(30), z.literal(60), z.literal(180)]).optional()
+      }
     },
     async (patch) => call('sync:set-config', patch),
     { idempotent: true }
@@ -257,6 +262,31 @@ export function registerConfigTools(ctx: ToolContext): void {
     },
     async () => call('sync:pull'),
     { openWorld: true }
+  )
+
+  readTool(
+    ctx,
+    'list_incoming_changes',
+    {
+      title: 'New commits from other machines',
+      description:
+        'Commits that pulls brought from deployments of other machines and that no deployment here has merged yet, by file and branch, with the machine, its path and how many commits. Bring them with preview_merge + merge_commit (or apply_commit) using ref as source, or drop the notice with dismiss_incoming_change.',
+      inputSchema: { fileId: z.string().optional() }
+    },
+    async ({ fileId }) => call('sync:incoming', fileId)
+  )
+
+  writeTool(
+    ctx,
+    'dismiss_incoming_change',
+    {
+      title: 'Dismiss a notice of new commits',
+      description:
+        'Hide the notice of new commits from another machine without bringing them. Nothing is deleted: the commits stay available as a source. Without branch, every notice of that file.',
+      inputSchema: { fileId: z.string(), branch: z.string().optional() }
+    },
+    async ({ fileId, branch }) => call('sync:dismiss-incoming', fileId, branch),
+    { idempotent: true }
   )
 
   readTool(

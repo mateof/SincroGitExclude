@@ -4,9 +4,11 @@ import { hostname } from 'os'
 import { randomUUID } from 'crypto'
 import log from 'electron-log'
 import { DEFAULT_DATA_DIR } from '../app-paths'
+import { DEFAULT_AUTO_INTERVAL_MIN, normalizeInterval } from './auto-sync'
 
 export const SYNC_CONFIG_PATH = join(DEFAULT_DATA_DIR, 'sync.json')
 export const SYNC_META_REPO = join(DEFAULT_DATA_DIR, 'sync-meta.git')
+export const SYNC_INCOMING_PATH = join(DEFAULT_DATA_DIR, 'sync-incoming.json')
 
 export interface SyncConfig {
   remoteUrl: string
@@ -14,6 +16,7 @@ export interface SyncConfig {
   machineName: string
   lastPushAt: string | null
   lastPullAt: string | null
+  autoIntervalMin: number
 }
 
 let cached: SyncConfig | null = null
@@ -24,7 +27,8 @@ function defaults(): SyncConfig {
     machineId: randomUUID(),
     machineName: hostname(),
     lastPushAt: null,
-    lastPullAt: null
+    lastPullAt: null,
+    autoIntervalMin: DEFAULT_AUTO_INTERVAL_MIN
   }
 }
 
@@ -42,7 +46,8 @@ export function readSyncConfig(): SyncConfig {
             ? parsed.machineName
             : base.machineName,
         lastPushAt: typeof parsed.lastPushAt === 'string' ? parsed.lastPushAt : null,
-        lastPullAt: typeof parsed.lastPullAt === 'string' ? parsed.lastPullAt : null
+        lastPullAt: typeof parsed.lastPullAt === 'string' ? parsed.lastPullAt : null,
+        autoIntervalMin: normalizeInterval(parsed.autoIntervalMin) ?? base.autoIntervalMin
       }
       return cached
     } catch (error) {

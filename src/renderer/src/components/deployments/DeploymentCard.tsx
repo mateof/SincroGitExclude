@@ -5,6 +5,7 @@ import { useFileStore } from '@/stores/file-store'
 import { useWatcherStore } from '@/stores/watcher-store'
 import { useRepoStore } from '@/stores/repo-store'
 import { useUIStore } from '@/stores/ui-store'
+import { useIncomingStore } from '@/stores/incoming-store'
 import { DeleteConfirmDialog } from './DeleteConfirmDialog'
 import type { Deployment, IpcResult } from '@/types'
 import {
@@ -102,6 +103,7 @@ export function DeploymentCard({
 
   const hasWatcherChanges = changedDeployments.has(deployment.id)
   const hasChanges = deployment.hasChanges || hasWatcherChanges
+  const hasIncoming = useIncomingStore((s) => s.changes.some((c) => c.fileId === deployment.fileId))
   const isDeleted = deletedDeployments.has(deployment.id)
   const fileMissing = deployment.fileExists === false || isDeleted
 
@@ -512,11 +514,16 @@ export function DeploymentCard({
             {!hasChanges && (
               <button
                 onClick={() => onApplyFrom(deployment)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
-                data-tooltip={t('actions.applyFrom')}
-                aria-label={t('actions.applyFrom')}
+                className={`relative inline-flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors ${
+                  hasIncoming
+                    ? 'bg-primary/10 text-primary hover:bg-primary/20'
+                    : 'hover:bg-primary/10 text-muted-foreground hover:text-primary'
+                }`}
+                data-tooltip={hasIncoming ? t('incoming.cardTooltip') : t('actions.applyFrom')}
+                aria-label={hasIncoming ? t('incoming.cardTooltip') : t('actions.applyFrom')}
               >
                 <GitMerge className="w-3.5 h-3.5" />
+                {hasIncoming && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" />}
               </button>
             )}
 

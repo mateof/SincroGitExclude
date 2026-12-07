@@ -155,5 +155,14 @@
     "apply": "Merge",
     "replace": "Replace",
     "pendingConflicts": "Unresolved conflicts: {{count}}"
+  },
+  "incoming": {
+    "title": "There are new commits from other machines",
+    "item": "{{machine}}: {{count}} new commit(s)",
+    "dismiss": "Dismiss the notice (the commits stay available)",
+    "hintSingle": "Your deployment has not changed. You can merge them, replace, or do nothing.",
+    "hintMany": "Your deployments have not changed. Use \"Bring changes\" on the deployment where you want them.",
+    "bring": "Bring changes",
+    "cardTooltip": "New commits from other machines: bring changes"
   }
 }

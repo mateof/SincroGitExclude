@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DiffViewer } from '../diff/DiffViewer'
 import { MergeConflictEditor, isResolved } from './MergeConflictEditor'
+import { latestIncomingFor, useIncomingStore } from '@/stores/incoming-store'
 import { cn } from '@/lib/utils'
 import type {
   Deployment,
@@ -100,7 +101,15 @@ export function ApplyFromDialog({
     setRemoteSources([])
     window.api
       .invoke<IpcResult<RemoteSource[]>>('sync:remote-sources', targetDeployment.fileId)
-      .then((result) => setRemoteSources(result.success && result.data ? result.data : []))
+      .then((result) => {
+        const sources = result.success && result.data ? result.data : []
+        setRemoteSources(sources)
+        const latest = latestIncomingFor(useIncomingStore.getState().changes, targetDeployment.fileId)
+        if (latest && sources.some((s) => s.ref === latest.ref)) {
+          setSource(`${REMOTE}${latest.ref}`)
+          void loadCommits(`${REMOTE}${latest.ref}`)
+        }
+      })
   }, [open, targetDeployment.fileId])
 
   useEffect(() => {
@@ -191,6 +200,12 @@ export function ApplyFromDialog({
         : await window.api.invoke<IpcResult<unknown>>('commits:apply-from', targetDeployment.id, selectedCommitHash)
 
     if (result.success) {
+      if (mode === 'replace' && source.startsWith(REMOTE)) {
+        const branch = remoteSources.find((s) => s.ref === source.slice(REMOTE.length))?.branch
+        if (branch) await useIncomingStore.getState().dismiss(targetDeployment.fileId, branch)
+      } else {
+        await useIncomingStore.getState().load()
+      }
       onApplied()
       onOpenChange(false)
     } else {

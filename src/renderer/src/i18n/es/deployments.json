@@ -155,5 +155,14 @@
     "apply": "Combinar",
     "replace": "Reemplazar",
     "pendingConflicts": "Conflictos sin resolver: {{count}}"
+  },
+  "incoming": {
+    "title": "Hay commits nuevos de otras máquinas",
+    "item": "{{machine}}: {{count}} commit(s) nuevo(s)",
+    "dismiss": "Descartar el aviso (los commits siguen disponibles)",
+    "hintSingle": "Tu despliegue no ha cambiado. Puedes combinarlos, reemplazar o no hacer nada.",
+    "hintMany": "Tus despliegues no han cambiado. Usa «Traer cambios» en el despliegue donde los quieras.",
+    "bring": "Traer cambios",
+    "cardTooltip": "Hay commits nuevos de otras máquinas: traer cambios"
   }
 }

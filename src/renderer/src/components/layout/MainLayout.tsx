@@ -16,6 +16,7 @@ import { KnowledgePage } from '@/pages/KnowledgePage'
 import { SpaceDialog } from '@/components/kb/SpaceDialog'
 import { QuickSwitcher } from '@/components/kb/QuickSwitcher'
 import { useKbStore } from '@/stores/kb-store'
+import { useIncomingStore } from '@/stores/incoming-store'
 import type { KbSemanticStatus, KbSyncReport } from '../../../../shared/kb/types'
 
 export function MainLayout() {
@@ -68,6 +69,14 @@ export function MainLayout() {
       }, 300)
     })
 
+    void useIncomingStore.getState().load()
+    const unsubIncoming = window.api.on('sync:incoming-changed', () => {
+      void useIncomingStore.getState().load()
+    })
+    const unsubOpenIncoming = window.api.on('sync:open-incoming', (payload: unknown) => {
+      useUIStore.getState().selectFile((payload as { fileId: string }).fileId)
+    })
+
     const unsubKb = window.api.on('kb:changed', (payload: unknown) => {
       useKbStore.getState().receiveChanged(payload as { spaceId: string; paths: string[] })
     })
@@ -86,6 +95,8 @@ export function MainLayout() {
       if (timer) clearTimeout(timer)
       unsubPreferences()
       unsubData()
+      unsubIncoming()
+      unsubOpenIncoming()
       unsubKb()
       unsubKbSettings()
       unsubKbSync()

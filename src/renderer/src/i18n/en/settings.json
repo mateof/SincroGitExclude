@@ -174,7 +174,7 @@
   },
   "sync": {
     "label": "Remote sync",
-    "description": "Push and pull every managed file, its history and its metadata to a single git repository (GitHub, GitLab, a bare repo on a NAS...). Each file lives in its own sge/files/<id>/* branches, so the remote does not mix with anything else. Deployments belong to each machine: they are shared as sources for new deployments, never applied on their own.",
+    "description": "Push and pull every managed file, its history and its metadata to a single git repository (GitHub, GitLab, a bare repo on a NAS...). Each file lives in its own sge/files/<id>/* branches, so the remote does not mix with anything else. Deployments belong to each machine: they are shared as sources for new deployments or to bring their changes into yours, and are never applied on their own.",
     "remoteUrl": "Remote repository URL",
     "remoteHint": "Uses this computer's git credentials (SSH or a credential helper); the app stores no passwords or tokens. A private, empty repository dedicated to this is recommended.",
     "machineName": "This machine's name",
@@ -192,7 +192,21 @@
     "noIssues": "No conflicts or errors.",
     "issueError": "Error",
     "issueConflict": "Conflict",
-    "issueDeleted": "{{name}} was deleted on another machine. It is kept here; delete it manually if you no longer need it."
+    "issueDeleted": "{{name}} was deleted on another machine. It is kept here; delete it manually if you no longer need it.",
+    "incomingSummary": "New commits from other machines in {{count}} deployment(s): you will see them marked on their files.",
+    "auto": {
+      "label": "Sync on its own",
+      "off": "Off",
+      "minutes": "Every {{count}} min",
+      "hours": "Every {{count}} h",
+      "running": "Syncing…",
+      "hint": "Pulls and pushes commits when the app starts, after waking from sleep and at this interval. It never commits and never changes what you have deployed: when changes arrive from another machine, it tells you and you decide with \"Bring changes\".",
+      "lastOk": "Last: {{time}}",
+      "next": "Next: {{time}}",
+      "issues": "Issues in the last one: {{count}}",
+      "needsRemote": "It starts once the remote repository URL is set.",
+      "failed": "Failures in a row: {{count}} (last at {{time}}). Retries will be spaced out."
+    }
   },
   "mcp": {
     "label": "MCP access for AI assistants",

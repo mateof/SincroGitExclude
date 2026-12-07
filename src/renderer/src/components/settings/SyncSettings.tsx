@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CloudUpload, CloudDownload, GitBranch, PlugZap, Save, AlertTriangle } from 'lucide-react'
-import type { IpcResult } from '@/types'
+import { CloudUpload, CloudDownload, GitBranch, PlugZap, Save, AlertTriangle, Timer, Loader2 } from 'lucide-react'
+import type { IncomingChange, IpcResult } from '@/types'
 import { useFileStore } from '@/stores/file-store'
 import { useWatcherStore } from '@/stores/watcher-store'
 
@@ -11,7 +11,22 @@ interface SyncConfig {
   machineName: string
   lastPushAt: string | null
   lastPullAt: string | null
+  autoIntervalMin: number
 }
+
+interface AutoSyncStatus {
+  enabled: boolean
+  intervalMin: number
+  running: boolean
+  lastRunAt: string | null
+  lastSuccessAt: string | null
+  lastError: string | null
+  failures: number
+  lastIssues: number
+  nextRunAt: string | null
+}
+
+const INTERVALS = [0, 5, 15, 30, 60, 180]
 
 interface SyncIssue {
   fileId: string
@@ -29,6 +44,7 @@ interface SyncReport {
   conflicts: SyncIssue[]
   errors: SyncIssue[]
   deletedRemotely: SyncIssue[]
+  incoming?: IncomingChange[]
   finishedAt: string
 }
 
@@ -43,6 +59,7 @@ export function SyncSettings() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [report, setReport] = useState<SyncReport | null>(null)
+  const [auto, setAuto] = useState<AutoSyncStatus | null>(null)
 
   const applyConfig = useCallback((data: SyncConfig) => {
     setConfig(data)
@@ -56,6 +73,28 @@ export function SyncSettings() {
       else setError(result.error || 'Error')
     })
   }, [applyConfig])
+
+  useEffect(() => {
+    window.api.invoke<IpcResult<AutoSyncStatus>>('sync:auto-status').then((result) => {
+      if (result.success && result.data) setAuto(result.data)
+    })
+    return window.api.on('sync:auto-status', (status: unknown) => {
+      setAuto(status as AutoSyncStatus)
+      void window.api.invoke<IpcResult<SyncConfig>>('sync:get-config').then((result) => {
+        if (result.success && result.data) setConfig(result.data)
+      })
+    })
+  }, [])
+
+  const changeInterval = async (minutes: number) => {
+    setError(null)
+    const result = await window.api.invoke<IpcResult<SyncConfig>>('sync:set-config', { autoIntervalMin: minutes })
+    if (result.success && result.data) setConfig(result.data)
+    else setError(result.error || 'Error')
+  }
+
+  const formatTime = (value: string | null) =>
+    value ? new Date(value).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : ''
 
   const dirty =
     config !== null && (urlDraft.trim() !== config.remoteUrl || nameDraft.trim() !== config.machineName)
@@ -188,6 +227,52 @@ export function SyncSettings() {
         {formatDate(config.lastPullAt)}
       </p>
 
+      <div className="mt-3 pt-3 border-t border-border space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Timer className="w-3.5 h-3.5 text-muted-foreground" />
+          <label htmlFor="sync-auto-interval" className="text-xs font-medium">
+            {t('sync.auto.label')}
+          </label>
+          <select
+            id="sync-auto-interval"
+            value={config.autoIntervalMin}
+            onChange={(e) => void changeInterval(Number(e.target.value))}
+            className="px-2 py-1 text-xs bg-secondary border border-border rounded-md outline-none focus:ring-1 focus:ring-primary"
+          >
+            {INTERVALS.map((m) => (
+              <option key={m} value={m}>
+                {m === 0 ? t('sync.auto.off') : m < 60 ? t('sync.auto.minutes', { count: m }) : t('sync.auto.hours', { count: m / 60 })}
+              </option>
+            ))}
+          </select>
+          {auto?.running && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              {t('sync.auto.running')}
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-muted-foreground">{t('sync.auto.hint')}</p>
+        {auto?.enabled && !auto.running && (
+          <p className="text-[11px] text-muted-foreground">
+            {auto.lastSuccessAt && `${t('sync.auto.lastOk', { time: formatTime(auto.lastSuccessAt) })} · `}
+            {auto.nextRunAt && t('sync.auto.next', { time: formatTime(auto.nextRunAt) })}
+            {auto.lastIssues > 0 && ` · ${t('sync.auto.issues', { count: auto.lastIssues })}`}
+          </p>
+        )}
+        {!config.remoteUrl && config.autoIntervalMin > 0 && (
+          <p className="text-[11px] text-muted-foreground">{t('sync.auto.needsRemote')}</p>
+        )}
+        {auto?.lastError && (
+          <div className="flex items-start gap-2 p-2.5 bg-warning/10 border border-warning/30 rounded-lg text-xs text-warning">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span className="break-all select-text">
+              {t('sync.auto.failed', { count: auto.failures, time: formatTime(auto.lastRunAt) })} {auto.lastError}
+            </span>
+          </div>
+        )}
+      </div>
+
       {notice && <p className="text-xs text-success mt-2">{notice}</p>}
       {error && (
         <div className="flex items-start gap-2 p-2.5 mt-2 bg-destructive/10 border border-destructive/30 rounded-lg text-xs text-destructive">
@@ -207,6 +292,9 @@ export function SyncSettings() {
                   fastForwarded: report.fastForwarded
                 })}
           </p>
+          {report.incoming && report.incoming.length > 0 && (
+            <p className="text-primary">{t('sync.incomingSummary', { count: report.incoming.length })}</p>
+          )}
           {issues.length === 0 ? (
             <p className="text-muted-foreground">{t('sync.noIssues')}</p>
           ) : (

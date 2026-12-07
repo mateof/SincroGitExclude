@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, Notification, powerMonitor } from 'electron'
 import { join } from 'path'
 import { existsSync, readdirSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -16,7 +16,11 @@ import { ImportService } from './services/import-service'
 import { SnapshotService } from './services/snapshot-service'
 import { RepoService } from './services/repo-service'
 import { ignorePatternsOf } from './services/deployment-context'
-import { SyncService } from './sync/sync-service'
+import { SyncService, SYNC_BUSY_MESSAGE } from './sync/sync-service'
+import { AutoSync } from './sync/auto-sync'
+import { readSyncConfig } from './sync/sync-config'
+import { incomingNotificationText, type IncomingChange } from './sync/incoming'
+import { describeError } from './utils/errors'
 import { KbService } from './kb/kb-service'
 import { KbSyncService } from './kb/kb-sync-service'
 import { KbRepoService } from './kb/kb-repo-service'
@@ -29,7 +33,7 @@ import { UpdateService } from './update/update-service'
 import { setKbNoteProvider } from './mcp/mcp-routes'
 import { mcpServer } from './mcp/mcp-server'
 import { readMcpConfig } from './mcp/mcp-config'
-import { addEventSink } from './events'
+import { addEventSink, pushEvent } from './events'
 import { readPreferences, type Preferences } from './preferences'
 import { registerAllHandlers } from './ipc/register-all'
 import { webServer } from './server/http-server'
@@ -45,7 +49,25 @@ let snapshotService: SnapshotService | null = null
 let kbService: KbService | null = null
 let kbSyncService: KbSyncService | null = null
 let semanticService: SemanticService | null = null
+let autoSync: AutoSync | null = null
 const updateService = new UpdateService()
+
+function notifyIncoming(changes: IncomingChange[]): void {
+  if (!Notification.isSupported()) return
+  const notification = new Notification({
+    title: 'SincroGitExclude',
+    body: incomingNotificationText(changes, app.getLocale())
+  })
+  notification.on('click', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+    }
+    pushEvent('sync:open-incoming', { fileId: changes[0].fileId })
+  })
+  notification.show()
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -119,6 +141,19 @@ app.whenReady().then(async () => {
   const syncService = new SyncService(gitService, (fileId) =>
     deploymentService.restartWatchersForFile(fileId)
   )
+  autoSync = new AutoSync({
+    config: () => readSyncConfig(),
+    pull: () => syncService.pull(),
+    push: () => syncService.push(),
+    isBusyError: (error) => error instanceof Error && error.message === SYNC_BUSY_MESSAGE,
+    describe: (error) => describeError(error),
+    onStatus: (status) => pushEvent('sync:auto-status', status),
+    onIncoming: (changes) => {
+      pushEvent('sync:incoming-changed')
+      notifyIncoming(changes)
+    },
+    onDataChanged: () => pushEvent('app:data-changed', { source: 'sync' })
+  })
   kbService = new KbService()
   kbSyncService = new KbSyncService(kbService)
   const kbCryptoRef: { current: KbCryptoService | null } = { current: null }
@@ -188,6 +223,7 @@ app.whenReady().then(async () => {
     snapshotService,
     repoService,
     syncService,
+    autoSync,
     kbService,
     kbSyncService,
     kbRepoService,
@@ -232,6 +268,9 @@ app.whenReady().then(async () => {
     log.error('Failed to start watchers:', err)
   }
 
+  autoSync.start()
+  powerMonitor.on('resume', () => autoSync?.onResume())
+
   void kbService
     .init()
     .then(() => {
@@ -274,6 +313,7 @@ app.on('before-quit', async () => {
   }
   snapshotService?.dispose()
   kbSyncService?.dispose()
+  autoSync?.dispose()
   await semanticService?.dispose()
   await kbService?.dispose()
   closeDb()

@@ -45,3 +45,18 @@ export interface RemoteSource {
 export function hasConflictMarkers(text: string): boolean {
   return /^(<{7}|>{7}) /m.test(text)
 }
+
+export interface IncomingChange {
+  fileId: string
+  fileName: string
+  branch: string
+  ref: string
+  machineId: string
+  machineName: string
+  repoPath: string
+  relativePath: string
+  commits: number
+  head: string
+  since: string
+  updatedAt: string
+}

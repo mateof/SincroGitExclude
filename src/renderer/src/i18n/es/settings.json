@@ -174,7 +174,7 @@
   },
   "sync": {
     "label": "Sincronización remota",
-    "description": "Sube y trae todos los ficheros gestionados, su historial y sus metadatos a un único repositorio git (GitHub, GitLab, un repo bare en el NAS...). Cada fichero vive en sus propias ramas sge/files/<id>/*, así que el remoto no se mezcla con nada más. Los despliegues son de cada máquina: se comparten como origen para crear despliegues nuevos, no se aplican solos.",
+    "description": "Sube y trae todos los ficheros gestionados, su historial y sus metadatos a un único repositorio git (GitHub, GitLab, un repo bare en el NAS...). Cada fichero vive en sus propias ramas sge/files/<id>/*, así que el remoto no se mezcla con nada más. Los despliegues son de cada máquina: se comparten como origen para crear despliegues nuevos o para traer sus cambios a los tuyos, y nunca se aplican solos.",
     "remoteUrl": "URL del repositorio remoto",
     "remoteHint": "Usa las credenciales de git de este equipo (SSH o credential helper); la aplicación no guarda contraseñas ni tokens. Lo recomendable es un repositorio privado y vacío dedicado a esto.",
     "machineName": "Nombre de esta máquina",
@@ -192,7 +192,21 @@
     "noIssues": "Sin conflictos ni errores.",
     "issueError": "Error",
     "issueConflict": "Conflicto",
-    "issueDeleted": "{{name}} se borró en otra máquina. Aquí se conserva; bórralo a mano si ya no lo necesitas."
+    "issueDeleted": "{{name}} se borró en otra máquina. Aquí se conserva; bórralo a mano si ya no lo necesitas.",
+    "incomingSummary": "Commits nuevos de otras máquinas en {{count}} despliegue(s): los verás marcados en sus ficheros.",
+    "auto": {
+      "label": "Sincronizar solo",
+      "off": "Desactivado",
+      "minutes": "Cada {{count}} min",
+      "hours": "Cada {{count}} h",
+      "running": "Sincronizando…",
+      "hint": "Trae y sube los commits al arrancar, al volver de reposo y con este intervalo. Nunca hace commits ni cambia lo que tienes desplegado: si llegan cambios de otra máquina, te avisa y tú decides con «Traer cambios».",
+      "lastOk": "Última: {{time}}",
+      "next": "Próxima: {{time}}",
+      "issues": "Incidencias en la última: {{count}}",
+      "needsRemote": "Se activará cuando configures la URL del repositorio remoto.",
+      "failed": "Fallos seguidos: {{count}} (último a las {{time}}). Se reintentará más espaciado."
+    }
   },
   "mcp": {
     "label": "Acceso MCP para IAs",

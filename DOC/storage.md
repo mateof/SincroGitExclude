@@ -98,6 +98,14 @@ The remote is a plain git repository; every name starts with `sge/` so it does n
 3. Names, aliases, icon setting, ignore patterns and tags are updated when the remote copy is newer.
 4. Files deleted on another machine are **not** deleted here: they are listed in the report so you can delete them yourself.
 
+### Automatic sync
+
+With a remote configured, the app also syncs on its own: when it starts, after the computer wakes from sleep and at the interval chosen in **Settings → Remote sync** (5, 15, 30, 60 or 180 minutes, or off; 15 by default). Each run pulls and then pushes, so shared branches are fast-forwarded before they go up.
+
+It only moves **committed** history. It never commits for you and never changes the files you have deployed. When a pull brings new commits from a deployment of another machine, the app shows a system notification, marks the file in the sidebar and shows a notice on its page with the machine and the number of commits. From there you decide: **Bring changes** (merge or replace) or dismiss the notice. The commits stay available either way, and the notice goes away by itself once a deployment of this machine merges them.
+
+Network failures do not raise an error on every attempt: the card shows the last error and how many runs failed in a row, and retries are spaced out (up to four hours) until one works. New notices are kept in `sync-incoming.json` in the default data folder.
+
 Deployments are not recreated, because their paths only make sense on the machine that made them. After a pull, the **New Deployment** dialog lists them under **Other machines** as a source, with their commits. The **Bring changes** dialog of a deployment card lists them too, to merge their changes into a deployment of this machine (see the user manual).
 
 ## What travels where
