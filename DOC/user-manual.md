@@ -312,7 +312,7 @@ Shows the application version and a link to the GitHub repository. The update ch
 
 The app looks for new versions at the start and every two hours. When it finds one, a notice in the app window offers:
 
-- **Update**: opens the update in Settings and, on macOS, starts the download. Restarting to install it is still up to you. On Windows and Linux, download it from there.
+- **Update**: opens the update in Settings and, on macOS and Windows, starts the download. Restarting to install it is still up to you. On Linux, download it from there.
 - **Later** (also Esc): no notices for a day.
 - **Dismiss**: no more notices about that version. It stays available in Settings, and the next version is announced.
 
@@ -330,4 +330,6 @@ Prereleases carry a version such as `1.21.0-beta.1` or `1.21.0-dev.3` and are me
 
 On macOS, **Update** downloads the new version, checks its size, SHA-256, version, processor and signature integrity, and asks you to restart to install it. If the replacement fails, the previous version is opened again. It needs the app in a folder you can write to, such as Applications, and is only available in the app window. If macOS blocks the replacement, allow SincroGitExclude in System Settings > Privacy & Security > App Management.
 
-On Windows and Linux the checker links to the release page so you can download the installer yourself.
+On Windows, **Update** downloads the installer of the new version, checks its size and SHA-256, and asks you to restart to install it. The app closes, the installer runs without windows, the downloaded file is deleted and the app opens again. If the installer fails, you stay on the previous version and the app tells you when it opens. It only works on a copy installed with the installer, not on an unpacked one.
+
+On Linux the checker links to the release page so you can download the package yourself.

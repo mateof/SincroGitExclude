@@ -4,10 +4,18 @@ import { createHash } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { assertNewerVersion, selectMacAsset, type GithubRelease } from '../src/main/update/release'
+import { assertNewerVersion, selectMacAsset, selectWindowsAsset, type GithubRelease } from '../src/main/update/release'
 import { downloadAsset, type FetchLike } from '../src/main/update/download'
 import { bundlePathOf, createStageDir, removeStaleStages, stageFromImage, updateBlocker } from '../src/main/update/mac-bundle'
 import { swapArguments } from '../src/main/update/swap'
+import {
+  assertWindowsExecutable,
+  createDownloadDir,
+  installerCommand,
+  removeStaleDownloads,
+  uninstallerOf,
+  windowsUpdateBlocker
+} from '../src/main/update/windows-installer'
 
 let root: string
 beforeEach(() => {
@@ -253,4 +261,106 @@ describe.skipIf(process.platform !== 'darwin')('checking a real disk image', () 
   it('rejects the incomplete signature of the broken dev.1 and dev.2 builds', async () => {
     await expect(build({ sign: false })()).rejects.toThrow(/signature/)
   }, 60_000)
+})
+
+describe('updating on Windows', () => {
+  const setupName = `sincrogitexclude-${version}-setup.exe`
+  const windowsRelease = (): GithubRelease => ({
+    tag_name: `v${version}`,
+    assets: [
+      asset,
+      {
+        ...asset,
+        name: setupName,
+        browser_download_url: `https://github.com/mateof/SincroGitExclude/releases/download/v${version}/${setupName}`
+      }
+    ]
+  })
+
+  it('takes the installer of the release with its size and hash', () => {
+    expect(selectWindowsAsset(windowsRelease(), version)).toEqual({
+      version,
+      url: `https://github.com/mateof/SincroGitExclude/releases/download/v${version}/${setupName}`,
+      size: 10,
+      sha256: 'a'.repeat(64)
+    })
+    expect(() => selectWindowsAsset(release(), version)).toThrow(/no Windows installer/)
+  })
+
+  it('only updates a copy that the installer put in place', () => {
+    const execPath = join(root, 'SincroGitExclude.exe')
+    expect(windowsUpdateBlocker({ packaged: false, execPath })).toBe('development')
+    expect(windowsUpdateBlocker({ packaged: true, execPath })).toBe('not-installed')
+    writeFileSync(uninstallerOf(execPath), '')
+    expect(windowsUpdateBlocker({ packaged: true, execPath })).toBeNull()
+  })
+
+  it('only clears its own leftover downloads', () => {
+    mkdirSync(join(root, 'other'))
+    writeFileSync(join(root, 'sge-update-note.txt'), '')
+    writeFileSync(join(createDownloadDir(root), 'setup.exe'), 'MZ')
+    removeStaleDownloads(root)
+    expect(readdirSync(root).sort()).toEqual(['other', 'sge-update-note.txt'])
+  })
+
+  it('refuses a download that is not a Windows program', () => {
+    const exe = join(root, 'setup.exe')
+    writeFileSync(exe, 'MZ\x90\x00')
+    expect(() => assertWindowsExecutable(exe)).not.toThrow()
+    writeFileSync(exe, '<html>')
+    expect(() => assertWindowsExecutable(exe)).toThrow(/not a Windows installer/)
+  })
+
+  it('passes paths through the environment so no character can change the script', () => {
+    const tricky = join(root, "it's $(evil) `x` ; del")
+    const { command, args, env } = installerCommand(
+      { pid: 42, installer: tricky, downloadDir: root, app: tricky, failureFile: tricky },
+      'C:\\Windows'
+    )
+    expect(command.replace(/\\/g, '/')).toBe('C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
+    const script = Buffer.from(args[args.length - 1], 'base64').toString('utf16le')
+    expect(script).not.toContain(root)
+    expect(script).toContain("'/S', '--updated'")
+    expect(env).toMatchObject({ SGE_PID: '42', SGE_INSTALLER: tricky, SGE_DIR: root, SGE_APP: tricky, SGE_FAILURE: tricky })
+  })
+})
+
+const pwsh = ['pwsh', 'powershell'].find((cmd) => spawnSync(cmd, ['-NoProfile', '-Command', 'exit 0']).status === 0)
+
+describe.skipIf(!pwsh || process.platform === 'win32')('running the Windows installer script', () => {
+  const run = (installerExit: number) => {
+    const downloadDir = join(root, 'sge-update-x')
+    mkdirSync(downloadDir)
+    const installer = join(downloadDir, 'setup.sh')
+    writeFileSync(installer, `#!/bin/sh\necho "$@" > "${root}/installed"\nexit ${installerExit}\n`)
+    chmodSync(installer, 0o755)
+    const app = join(root, 'app.sh')
+    writeFileSync(app, `#!/bin/sh\necho yes > "${root}/opened"\n`)
+    chmodSync(app, 0o755)
+    const failureFile = join(root, 'failure')
+    const { args, env } = installerCommand({ pid: spawnSync('true').pid!, installer, downloadDir, app, failureFile, waitMs: 1000 })
+    const result = spawnSync(pwsh!, args.filter((a) => a !== '-WindowStyle' && a !== 'Hidden'), {
+      env: { ...process.env, ...env },
+      timeout: 60_000
+    })
+    const deadline = Date.now() + 10_000
+    while (!existsSync(join(root, 'opened')) && Date.now() < deadline) spawnSync('sleep', ['0.1'])
+    return { result, downloadDir, failureFile }
+  }
+
+  it('installs silently, removes the download and opens the app', () => {
+    const { result, downloadDir, failureFile } = run(0)
+    expect(result.status).toBe(0)
+    expect(readFileSync(join(root, 'installed'), 'utf-8').trim()).toBe('/S --updated')
+    expect(existsSync(downloadDir)).toBe(false)
+    expect(existsSync(failureFile)).toBe(false)
+    expect(existsSync(join(root, 'opened'))).toBe(true)
+  }, 90_000)
+
+  it('records a failed installation and still opens the app and cleans up', () => {
+    const { downloadDir, failureFile } = run(2)
+    expect(readFileSync(failureFile, 'utf-8').trim()).toBe('2')
+    expect(existsSync(downloadDir)).toBe(false)
+    expect(existsSync(join(root, 'opened'))).toBe(true)
+  }, 90_000)
 })

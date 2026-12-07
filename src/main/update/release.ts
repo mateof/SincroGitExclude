@@ -30,11 +30,18 @@ export function assertNewerVersion(current: string, version: string): void {
 }
 
 export function selectMacAsset(release: GithubRelease, version: string, arch: string): UpdateAsset {
+  return selectAsset(release, version, `sincrogitexclude-${version}-${arch}.dmg`, `macOS build for ${arch}`)
+}
+
+export function selectWindowsAsset(release: GithubRelease, version: string): UpdateAsset {
+  return selectAsset(release, version, `sincrogitexclude-${version}-setup.exe`, 'Windows installer')
+}
+
+function selectAsset(release: GithubRelease, version: string, name: string, what: string): UpdateAsset {
   const tag = `v${version}`
   if (release.draft || release.tag_name !== tag) throw new Error(`The release ${tag} is not published`)
-  const name = `sincrogitexclude-${version}-${arch}.dmg`
   const asset = release.assets?.find((a) => a.name === name)
-  if (!asset) throw new Error(`The release ${tag} has no macOS build for ${arch}`)
+  if (!asset) throw new Error(`The release ${tag} has no ${what}`)
   const url = `https://github.com/${GITHUB_REPO}/releases/download/${tag}/${name}`
   if (asset.browser_download_url !== url) throw new Error('Unexpected download address')
   const digest = /^sha256:([0-9a-f]{64})$/.exec(asset.digest ?? '')

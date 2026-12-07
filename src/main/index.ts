@@ -79,7 +79,7 @@ function createWindow(): void {
     backgroundColor: '#0a0a0b',
     titleBarStyle: 'default',
     title: 'SincroGitExclude',
-    icon: join(__dirname, '../../resources/icon.png'),
+    icon: join(__dirname, '../../resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,

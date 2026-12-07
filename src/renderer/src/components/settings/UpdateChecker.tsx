@@ -4,7 +4,7 @@ import { ArrowUpCircle, Download, ExternalLink, RefreshCw, RotateCw, X } from 'l
 import { availableUpdate, useUpdateStore } from '@/stores/update-store'
 import { CHANNELS, channelOf } from '../../../../shared/update-channels'
 
-const UPDATE_BLOCKERS = ['translocated', 'disk-image', 'not-writable']
+const UPDATE_BLOCKERS = ['translocated', 'disk-image', 'not-writable', 'not-installed']
 
 interface UpdateCheckerProps {
   currentVersion: string
@@ -153,7 +153,10 @@ export function UpdateChecker({ currentVersion }: UpdateCheckerProps) {
         {phase === 'ready' && <p className="text-[10px] text-muted-foreground">{t('update.readyHint')}</p>}
         {phase === 'installing' && <p className="text-[10px] text-muted-foreground">{t('update.installing')}</p>}
         {update?.installFailed && phase === 'idle' && (
-          <p className="text-[10px] text-destructive">{t('update.installFailed')}</p>
+          <p className="text-[10px] text-destructive">
+            {t('update.installFailed')}
+            {capability?.platform === 'darwin' && ` ${t('update.installFailedMac')}`}
+          </p>
         )}
         {updateError !== null && <p className="text-[10px] text-destructive">{t('update.failed', { error: updateError })}</p>}
         {capability?.blocker && UPDATE_BLOCKERS.includes(capability.blocker) && (

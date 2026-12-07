@@ -120,11 +120,13 @@
     "readyHint": "Downloaded and verified. The app will close and open again with the new version.",
     "installing": "Installing. The app will open again.",
     "failed": "Could not update: {{error}}",
-    "installFailed": "The last installation did not finish and you are still on the previous version. If macOS blocked it, allow SincroGitExclude in System Settings > Privacy & Security > App Management.",
+    "installFailed": "The last installation did not finish and you are still on the previous version.",
+    "installFailedMac": "If macOS blocked it, allow SincroGitExclude in System Settings > Privacy & Security > App Management.",
     "blocked": {
       "translocated": "To update from here, move the app to the Applications folder and open it again.",
       "disk-image": "To update from here, copy the app to the Applications folder.",
-      "not-writable": "There is no permission to replace the app. Download it and install it by hand."
+      "not-writable": "There is no permission to replace the app. Download it and install it by hand.",
+      "not-installed": "This copy was not installed with the installer (portable or unpacked). To update from here, install it with the installer from the release."
     },
     "channel": {
       "label": "Channel",

@@ -6,6 +6,8 @@ files:
   - 'out/**/*'
   - 'package.json'
   - 'LICENSE'
+  - 'resources/icon.png'
+  - 'resources/icon.ico'
   - '!node_modules/onnxruntime-web/**'
   - '!node_modules/sharp/**'
   - '!node_modules/@img/**'
@@ -43,6 +45,7 @@ deb:
   artifactName: ${name}-${version}-${arch}.${ext}
 win:
   executableName: SincroGitExclude
+  icon: resources/icon.ico
   target:
     - nsis
 nsis:

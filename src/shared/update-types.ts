@@ -1,8 +1,9 @@
-export type UpdateBlocker = 'platform' | 'development' | 'translocated' | 'disk-image' | 'not-writable'
+export type UpdateBlocker = 'platform' | 'development' | 'translocated' | 'disk-image' | 'not-writable' | 'not-installed'
 
 export interface UpdateCapability {
   supported: boolean
   blocker: UpdateBlocker | null
+  platform: string
 }
 
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing'
