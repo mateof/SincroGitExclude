@@ -10,8 +10,16 @@ import { basename as basenamePath, dirname as dirnamePath, join as joinPath, res
  * connection, and SQLite then fails intermittently with "disk I/O error".
  * The raw message gives no hint of that, so operations looked randomly broken.
  */
-export function describeError(error: unknown): string {
+export function describeError(error: unknown, platform: NodeJS.Platform = process.platform): string {
   const message = error instanceof Error ? error.message : String(error)
+
+  if (platform === 'darwin' && /Failed to connect to \S+ port \d+ after \d+ ms|No route to host/i.test(message)) {
+    return (
+      `${message}. If the server is on your local network (a NAS or a home server), macOS may be blocking ` +
+      'this app: check System Settings → Privacy & Security → Local Network, or quit the app completely ' +
+      'and open it again from the Dock or the Finder.'
+    )
+  }
 
   if (/disk I\/O error|database disk image is malformed|SQLITE_IOERR/i.test(message)) {
     return (
