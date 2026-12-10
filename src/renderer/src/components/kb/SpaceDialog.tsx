@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X, Folder, TriangleAlert, Info, ShieldCheck, LoaderCircle, Trash2, MoveRight } from 'lucide-react'
+import { X, Folder, TriangleAlert, Info, ShieldCheck, LoaderCircle, Trash2, MoveRight, Users } from 'lucide-react'
 import { kbCall, useKbStore } from '@/stores/kb-store'
 import { useUIStore } from '@/stores/ui-store'
 import { canSendToken, defaultUsername, detectProvider, GIT_AUTH_MODES, parseRemote, tokenPageUrl, type GitAuthMode } from '../../../../shared/kb/git-remote'
@@ -245,6 +245,25 @@ export function SpaceDialog({ space, onClose }: { space?: KbSpace; onClose: () =
                 </button>
               ))}
             </div>
+          )}
+
+          {!editing && (
+            <details className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-medium flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" />
+                {t('dialog.sharedGuide.title')}
+              </summary>
+              <div className="mt-2 space-y-1.5 text-muted-foreground">
+                <p>{t('dialog.sharedGuide.nested')}</p>
+                <ol className="list-decimal ml-4 space-y-1">
+                  <li>{t('dialog.sharedGuide.step1')}</li>
+                  <li>{t('dialog.sharedGuide.step2')}</li>
+                  <li>{t('dialog.sharedGuide.step3')}</li>
+                </ol>
+                <p>{t('dialog.sharedGuide.several')}</p>
+                <p>{t('dialog.sharedGuide.share')}</p>
+              </div>
+            </details>
           )}
 
           <div className="grid gap-3">
@@ -492,6 +511,7 @@ export function SpaceDialog({ space, onClose }: { space?: KbSpace; onClose: () =
                 setShared(v)
                 if (v) setReview(true)
               }, t('dialog.shared'))}
+              {shared && <p className="text-[11px] text-muted-foreground ml-6">{t('dialog.sharedHint')}</p>}
             </div>
           )}
 

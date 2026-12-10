@@ -81,7 +81,8 @@
     "wide": "Wide",
     "externalImage": "External image",
     "embedLoop": "Embed nested too deep",
-    "embedMissing": "{{target}} not found"
+    "embedMissing": "{{target}} not found",
+    "share": "Share in…"
   },
   "search": {
     "placeholder": "Search your notes…",
@@ -109,7 +110,7 @@
     "cloneTarget": "New local folder (empty)",
     "cloudWarning": "The folder is inside a cloud-synced folder. For git, use a local folder.",
     "existingMeta": "The folder already has a space identity: {{name}}.",
-    "insideSpace": "It is inside the space “{{name}}”: it will be added as a nested space.",
+    "insideSpace": "It is inside the space “{{name}}”: it will be added as a nested space. “{{name}}” stops syncing this folder and the destination you choose here syncs it.",
     "storage": "Remote storage",
     "backends": {
       "none": "Only on this computer",
@@ -183,6 +184,16 @@
         "gitea": "Token with write permission on repositories, and your user.",
         "other": "Your user and a token or app password with write permission."
       }
+    },
+    "sharedHint": "To share single notes from another space, open the note and use “Share in…”.",
+    "sharedGuide": {
+      "title": "Want to share only some notes with your team?",
+      "nested": "Create a shared space inside your vault. Obsidian still sees a single vault and links work across both, but each space syncs with its own destination.",
+      "step1": "Create a folder inside your vault, for example “Team”.",
+      "step2": "Add it here as a space, with the team repository as its destination, and tick “Shared”.",
+      "step3": "Your personal space stops uploading that folder and the team space sees nothing outside it.",
+      "several": "You can have several, one per team or project (“Team A”, “Client B”…), each with its own repository and people.",
+      "share": "To bring a note you already have, open it and use “Share in…”: it moves it and fixes the links."
     }
   },
   "sync": {
@@ -276,7 +287,9 @@
     "openCommit": "View on the server",
     "openNote": "Open the note",
     "binary": "Binary file.",
-    "tooBig": "The change is too big to show here."
+    "tooBig": "The change is too big to show here.",
+    "leaks": "Links that leave the space",
+    "leaksHint": "These pushed notes link to notes or attachments that are not in this shared space: the name is visible, the content is not."
   },
   "review": {
     "title": "Assistant changes waiting for review",
@@ -421,5 +434,36 @@
   },
   "errors": {
     "generic": "Something failed: {{error}}"
+  },
+  "share": {
+    "title": "Share “{{name}}”",
+    "intro": "Move the note to another space, for example one shared with your team inside your vault. There is a single copy: it leaves this place and the links to it are updated.",
+    "space": "Destination space",
+    "path": "Path in that space",
+    "pathHint": "It goes to the root with the same name by default, so your folders stay private. You can type a folder, such as “Architecture/Note.md”.",
+    "sameSpace": "{{name}} (this space, just move)",
+    "sharedSpace": "{{name}} · shared",
+    "checking": "Checking links…",
+    "exists": "There is already a note at {{path}}. Choose another name.",
+    "visibleTo": "The people who use “{{name}}” will see it as soon as it syncs.",
+    "notShared": "“{{name}}” is not marked as shared: it does not block secrets or ask for review.",
+    "noLinksToUpdate": "No link needs to change.",
+    "linksToUpdate_one": "{{count}} link will be updated so it keeps working:",
+    "linksToUpdate_other": "{{count}} links will be updated so they keep working:",
+    "otherVault_one": "The destination is in another vault: this note will stop linking to it.",
+    "otherVault_other": "The destination is in another vault: these {{count}} notes will stop linking to it.",
+    "leaks_one": "It links to {{count}} note or attachment that stays outside “{{name}}”:",
+    "leaks_other": "It links to {{count}} notes or attachments that stay outside “{{name}}”:",
+    "leaksHint": "Your teammates will see the name of the link, not its content. Remove the link or share those notes too if you do not want them to see it like that.",
+    "cancel": "Cancel",
+    "move": "Move to {{name}}",
+    "moveHere": "Move"
+  },
+  "leaks": {
+    "title": "Links that leave the space",
+    "none": "No note of this space links to notes or attachments outside it.",
+    "intro_one": "{{count}} note links to things outside this shared space:",
+    "intro_other": "{{count}} notes link to things outside this shared space:",
+    "hint": "The people who use this space see the names of those links, not their content. Remove the link or share those notes too."
   }
 }

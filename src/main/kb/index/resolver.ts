@@ -33,6 +33,10 @@ export class LinkResolver {
     else this.byName.delete(key)
   }
 
+  hasUniqueName(path: string): boolean {
+    return (this.byName.get(this.nameKey(path)) ?? []).length === 1
+  }
+
   private nameKey(path: string): string {
     const name = path.slice(path.lastIndexOf('/') + 1)
     return (isNotePath(name) ? basenameNoExt(name) : name).toLowerCase()

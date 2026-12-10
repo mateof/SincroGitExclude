@@ -20,6 +20,24 @@ The index (titles, headings, links, tags, full text) is built in memory when the
 
 **Cloud-synced folders.** Git breaks inside Synology Drive, Dropbox, iCloud or OneDrive folders: the sync client rewrites files under git and the repository ends up corrupted. The app detects those folders, also through symbolic links, refuses git there, and offers *Move to a local folder*, which copies the space to a new folder and switches to it. The old folder is left alone. Stop syncing it with the cloud client once you checked the copy, and do not delete it inside the synced folder, because the deletion would reach every computer.
 
+### Sharing some notes with a team
+
+To share only part of your notes, create a shared space inside your vault instead of sharing the whole vault:
+
+1. Create a folder inside the vault, for example `Team`.
+2. Add it as a space with the team repository as its destination and tick **Shared** (it blocks secrets and turns on review).
+3. Your personal space stops syncing that folder, and the team space never sees anything outside it.
+
+You can have several, one per team or project, each with its own repository and people. Obsidian keeps seeing a single vault and links work across all of them.
+
+**Share in…** (in the note view) moves a note you already have into another space. There is a single copy: the note leaves its old place, and every link that would break is rewritten, both inside the note and in the notes that link to it. Short links such as `[[Note]]` are kept when the name is unique. The note goes to the root of the destination by default, so the names of your folders stay private. Before moving, the dialog shows:
+
+- the links it will update;
+- the notes and attachments outside the destination that the note links to. Your teammates will see the name of those links but not their content, so remove them or share those notes too;
+- when the destination is in another vault, the notes that will stop linking to it.
+
+The overview of a shared space lists every link that leaves it, and the sync report of a shared space lists the pushed notes that link outside it.
+
 ## Reading notes
 
 The viewer renders Obsidian Markdown: properties from the frontmatter, wikilinks with alias, heading and block (`[[note#Heading|alias]]`), embeds of images and of notes or sections (`![[note#Section]]`), callouts (foldable with `-` and `+`), tags, `==highlights==`, `%%comments%%` (hidden), task lists, tables, footnotes, code highlighting and Mermaid diagrams. Links that do not resolve are shown as broken. A link from a shared space to a private one is flagged, because the people you share with would see it broken.
@@ -132,7 +150,7 @@ Notes are split by heading. Only chunks that changed are embedded again, vectors
 
 ## MCP
 
-The knowledge tools (`kb_status`, `kb_search`, `kb_read`, `kb_list`, `kb_recent`, `kb_tags`, `kb_repo_context`, `kb_history`, `kb_sync`, `kb_create`, `kb_edit`, `kb_append`, `kb_patch_section`, `kb_set_frontmatter`, `kb_delete`) are described in [mcp.md](mcp.md). Every change needs the hash returned by `kb_read`, so an assistant can never overwrite an edit it has not seen.
+The knowledge tools (`kb_status`, `kb_search`, `kb_read`, `kb_list`, `kb_recent`, `kb_tags`, `kb_repo_context`, `kb_history`, `kb_sync`, `kb_create`, `kb_edit`, `kb_append`, `kb_patch_section`, `kb_set_frontmatter`, `kb_delete`, `kb_move_note`, `kb_links_outside`) are described in [mcp.md](mcp.md). Every change needs the hash returned by `kb_read`, so an assistant can never overwrite an edit it has not seen.
 
 ### Setting spaces up from an assistant
 

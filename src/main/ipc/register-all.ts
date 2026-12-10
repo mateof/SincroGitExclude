@@ -24,7 +24,7 @@ import { registerSyncHandlers, type DestinationGate } from './sync-handlers'
 import type { AutoSync } from '../sync/auto-sync'
 import { registerMcpHandlers } from './mcp-handlers'
 import { registerPreferencesHandlers } from './preferences-handlers'
-import { registerKbHandlers } from './kb-handlers'
+import { registerKbHandlers, type NoteMoveGate } from './kb-handlers'
 import { registerKbSyncHandlers } from './kb-sync-handlers'
 import { registerKbRepoHandlers } from './kb-repo-handlers'
 import { registerKbCryptoHandlers } from './kb-crypto-handlers'
@@ -125,6 +125,7 @@ interface Services {
   syncService: SyncService
   autoSync: AutoSync
   syncApproval: DestinationGate
+  kbMoveApproval: NoteMoveGate
   kbService: KbService
   kbSyncService: KbSyncService
   kbRepoService: KbRepoService
@@ -151,7 +152,7 @@ export function registerAllHandlers(services: Services): void {
   registerSyncHandlers(services.syncService, services.autoSync, services.syncApproval, () => app.getLocale())
   registerMcpHandlers()
   registerPreferencesHandlers(services.applyPreferences)
-  registerKbHandlers(services.kbService)
+  registerKbHandlers(services.kbService, services.kbMoveApproval, () => app.getLocale())
   registerKbSyncHandlers(services.kbService, services.kbSyncService)
   registerKbRepoHandlers(services.kbRepoService)
   registerKbCryptoHandlers(services.kbCryptoService)

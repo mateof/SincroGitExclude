@@ -21,6 +21,7 @@ import { SpaceDialog } from '@/components/kb/SpaceDialog'
 import { ReviewDialog } from '@/components/kb/ReviewDialog'
 import { EncryptionCard } from '@/components/kb/EncryptionCard'
 import { SyncCard } from '@/components/kb/SyncCard'
+import { LeaksCard } from '@/components/kb/LeaksCard'
 import { relativeTime } from '@/lib/relative-time'
 import { safeRemoteLinks } from '../../../shared/kb/git-remote'
 import type { KbSpace } from '../../../shared/kb/types'
@@ -155,6 +156,7 @@ function SpaceOverview({ space }: { space: KbSpace }) {
         </div>
         <div className="space-y-4">
           <SyncCard space={space} />
+          {space.shared && <LeaksCard space={space} />}
           <EncryptionCard space={space} />
         </div>
       </div>

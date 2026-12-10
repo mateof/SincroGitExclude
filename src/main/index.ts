@@ -225,6 +225,7 @@ app.whenReady().then(async () => {
     syncService,
     autoSync,
     syncApproval: new ApprovalGate(askInWindow, () => app.getLocale()),
+    kbMoveApproval: new ApprovalGate(askInWindow, () => app.getLocale()),
     kbService,
     kbSyncService,
     kbRepoService,

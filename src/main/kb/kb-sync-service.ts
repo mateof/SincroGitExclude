@@ -16,6 +16,7 @@ import { getGitCredential, setGitCredential } from './git-credentials'
 import { ghToken, probeRemote, sshKeyAuth, tokenAuth, type GitAuth, type GitCredential, type RemoteProbe } from './sync/git-auth'
 import { defaultUsername, detectProvider, parseRemote } from '../../shared/kb/git-remote'
 import { isCloudSyncedPath } from '../utils/errors'
+import { isNotePath } from '../../shared/kb/wikilink'
 import type {
   GitBackendConfig,
   KbBackendConfig,
@@ -240,6 +241,18 @@ export class KbSyncService {
     }
   }
 
+  private async attachLeaks(spaceId: string, report: KbSyncReport): Promise<void> {
+    const notes = report.pushed.filter(isNotePath)
+    if (notes.length === 0) return
+    try {
+      if (!this.kb.getSpace(spaceId).shared) return
+      const leaks = await this.kb.leaks(spaceId, notes)
+      if (leaks.length > 0) report.leaks = leaks.slice(0, 50)
+    } catch (error) {
+      log.warn('Could not check the links of the pushed notes:', error)
+    }
+  }
+
   async syncNow(spaceId: string, trigger: KbSyncTrigger = 'app'): Promise<KbSyncReport> {
     const inFlight = this.running.get(spaceId)
     if (inFlight) {
@@ -255,7 +268,8 @@ export class KbSyncService {
         report.message = (error as Error).message || String(error)
         return report
       })
-      .then((report) => {
+      .then(async (report) => {
+        await this.attachLeaks(spaceId, report)
         try {
           this.kb.recordSync(spaceId, report)
         } catch {

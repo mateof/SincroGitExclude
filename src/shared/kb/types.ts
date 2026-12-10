@@ -47,6 +47,43 @@ export interface KbSyncReport {
   message: string | null
   commitsPulled?: number
   commitsPushed?: number
+  leaks?: KbLeak[]
+}
+
+export interface KbLeak {
+  path: string
+  target: string
+  embed: boolean
+  toSpaceId: string
+  toPath: string
+  toTitle: string
+}
+
+export interface KbNoteRef {
+  spaceId: string
+  path: string
+  title: string
+}
+
+export interface KbSharePlan {
+  fromSpaceId: string
+  path: string
+  toSpaceId: string
+  toPath: string
+  exists: boolean
+  sameVault: boolean
+  targetShared: boolean
+  ownLinksUpdated: number
+  linksUpdated: Array<KbNoteRef & { count: number }>
+  brokenBacklinks: KbNoteRef[]
+  leaks: KbLeak[]
+}
+
+export interface KbMoveResult {
+  spaceId: string
+  path: string
+  linksUpdated: number
+  leaks: KbLeak[]
 }
 
 export type KbSyncTrigger = 'manual' | 'assistant' | 'schedule' | 'write' | 'assistant-write' | 'external' | 'app'

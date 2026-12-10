@@ -100,6 +100,28 @@ export function SyncLists({
           </ul>
         </details>
       )}
+      {report.leaks && report.leaks.length > 0 && (
+        <details className="text-xs" open={open}>
+          <summary className="cursor-pointer text-warning">
+            {t('sync.leaks')} ({report.leaks.length})
+          </summary>
+          <p className="mt-1 ml-4 text-[11px] text-muted-foreground">{t('sync.leaksHint')}</p>
+          <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[11px]">
+            {report.leaks.map((l) => (
+              <li key={`${l.path}:${l.toSpaceId}:${l.toPath}`} className="break-all">
+                {onOpenNote ? (
+                  <button type="button" onClick={() => onOpenNote(l.path)} className="font-mono hover:text-primary">
+                    {l.path}
+                  </button>
+                ) : (
+                  <span className="font-mono select-text">{l.path}</span>
+                )}
+                {` → ${l.toTitle}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }

@@ -41,7 +41,7 @@ async function readIfExists(full: string): Promise<Buffer | null> {
   }
 }
 
-function requireNotePath(rel: string): string {
+export function requireNotePath(rel: string): string {
   const clean = normalizeRel(rel)
   if (!clean) throw new Error('A note path is required')
   if (clean.split('/').some((p) => p.startsWith('.'))) throw new Error(`Hidden folders are not notes: ${rel}`)

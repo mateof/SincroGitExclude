@@ -81,7 +81,8 @@
     "wide": "Ancho",
     "externalImage": "Imagen externa",
     "embedLoop": "Inclusión demasiado profunda",
-    "embedMissing": "No se encuentra {{target}}"
+    "embedMissing": "No se encuentra {{target}}",
+    "share": "Compartir en…"
   },
   "search": {
     "placeholder": "Buscar en tus notas…",
@@ -109,7 +110,7 @@
     "cloneTarget": "Carpeta local nueva (vacía)",
     "cloudWarning": "La carpeta está dentro de una carpeta sincronizada en la nube. Para git, usa una carpeta local.",
     "existingMeta": "La carpeta ya tiene identidad de espacio: {{name}}.",
-    "insideSpace": "Está dentro del espacio «{{name}}»: se añadirá como espacio anidado.",
+    "insideSpace": "Está dentro del espacio «{{name}}»: se añadirá como espacio anidado. «{{name}}» dejará de sincronizar esta carpeta y la sincronizará el destino que elijas aquí.",
     "storage": "Almacenamiento remoto",
     "backends": {
       "none": "Solo en este equipo",
@@ -183,6 +184,16 @@
         "gitea": "Token con permiso de escritura en repositorios y tu usuario.",
         "other": "Tu usuario y un token o contraseña de aplicación con permiso de escritura."
       }
+    },
+    "sharedHint": "Para compartir notas sueltas de otro espacio, abre la nota y usa «Compartir en…».",
+    "sharedGuide": {
+      "title": "¿Quieres compartir solo algunas notas con tu equipo?",
+      "nested": "Crea un espacio compartido dentro de tu vault. Obsidian sigue viendo un único vault y los enlaces funcionan entre los dos, pero cada espacio se sincroniza con su propio destino.",
+      "step1": "Crea una carpeta dentro de tu vault, por ejemplo «Equipo».",
+      "step2": "Añádela aquí como espacio, con el repositorio del equipo como destino, y marca «Compartido».",
+      "step3": "Tu espacio personal deja de subir esa carpeta y el del equipo no ve nada de fuera de ella.",
+      "several": "Puedes tener varios, uno por equipo o proyecto («Equipo A», «Cliente B»…), cada uno con su repositorio y su gente.",
+      "share": "Para llevar una nota que ya tienes, ábrela y usa «Compartir en…»: la mueve y arregla los enlaces."
     }
   },
   "sync": {
@@ -276,7 +287,9 @@
     "openCommit": "Ver en el servidor",
     "openNote": "Abrir la nota",
     "binary": "Fichero binario.",
-    "tooBig": "El cambio es demasiado grande para mostrarlo aquí."
+    "tooBig": "El cambio es demasiado grande para mostrarlo aquí.",
+    "leaks": "Enlaces que salen del espacio",
+    "leaksHint": "Estas notas subidas enlazan a notas o adjuntos que no están en este espacio compartido: se ve el nombre, pero no el contenido."
   },
   "review": {
     "title": "Cambios de la IA pendientes de revisar",
@@ -421,5 +434,36 @@
   },
   "errors": {
     "generic": "Algo falló: {{error}}"
+  },
+  "share": {
+    "title": "Compartir «{{name}}»",
+    "intro": "Mueve la nota a otro espacio, por ejemplo uno compartido con tu equipo dentro de tu vault. Solo hay una copia: deja de estar aquí y los enlaces que apuntaban a ella se actualizan.",
+    "space": "Espacio de destino",
+    "path": "Ruta en ese espacio",
+    "pathHint": "Por defecto va a la raíz con el mismo nombre, para no revelar tus carpetas. Puedes escribir una carpeta, como «Arquitectura/Nota.md».",
+    "sameSpace": "{{name}} (este espacio, solo mover)",
+    "sharedSpace": "{{name}} · compartido",
+    "checking": "Comprobando enlaces…",
+    "exists": "Ya hay una nota en {{path}}. Elige otro nombre.",
+    "visibleTo": "La verán las personas que usan «{{name}}» en cuanto se sincronice.",
+    "notShared": "«{{name}}» no está marcado como compartido: no bloquea secretos ni pide revisión.",
+    "noLinksToUpdate": "Ningún enlace necesita cambiar.",
+    "linksToUpdate_one": "Se actualizará {{count}} enlace para que siga funcionando:",
+    "linksToUpdate_other": "Se actualizarán {{count}} enlaces para que sigan funcionando:",
+    "otherVault_one": "El destino está en otro vault: esta nota dejará de enlazarla.",
+    "otherVault_other": "El destino está en otro vault: estas {{count}} notas dejarán de enlazarla.",
+    "leaks_one": "Enlaza a {{count}} nota o adjunto que se queda fuera de «{{name}}»:",
+    "leaks_other": "Enlaza a {{count}} notas o adjuntos que se quedan fuera de «{{name}}»:",
+    "leaksHint": "Tus compañeros verán el nombre del enlace, pero no el contenido. Quita el enlace o comparte también esas notas si no quieres que lo vean así.",
+    "cancel": "Cancelar",
+    "move": "Mover a {{name}}",
+    "moveHere": "Mover"
+  },
+  "leaks": {
+    "title": "Enlaces que salen del espacio",
+    "none": "Ninguna nota de este espacio enlaza a notas o adjuntos que estén fuera de él.",
+    "intro_one": "{{count}} nota enlaza a cosas que están fuera de este espacio compartido:",
+    "intro_other": "{{count}} notas enlazan a cosas que están fuera de este espacio compartido:",
+    "hint": "Quien use este espacio verá el nombre de esos enlaces, pero no su contenido. Quita el enlace o comparte también esas notas."
   }
 }

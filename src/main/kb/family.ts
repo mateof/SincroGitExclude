@@ -54,6 +54,15 @@ export class SpaceFamily {
     return { spaceId: best.id, path: best.prefix ? vaultPath.slice(best.prefix.length + 1) : vaultPath }
   }
 
+  vaultPaths(): string[] {
+    const out: string[] = []
+    for (const m of this.members) {
+      if (!m.index) continue
+      for (const path of m.index.files.keys()) out.push(this.toVault(m.id, path))
+    }
+    return out
+  }
+
   private ensureResolver(): LinkResolver {
     if (this.resolver) return this.resolver
     const resolver = new LinkResolver()

@@ -15,15 +15,20 @@ import { parseRemote } from '../../shared/kb/git-remote'
 import * as writer from './note-writer'
 import { isImagePath, extensionOf } from '../../shared/kb/wikilink'
 import { fuseRrf } from './semantic/vector-store'
+import { LinkResolver } from './index/resolver'
+import { findLinkSpots, resolverAfterMove, rewriteLinks } from './share-note'
 import type {
   KbAuditEntry,
   KbBackend,
   KbBackendConfig,
+  KbLeak,
   KbLinkView,
+  KbMoveResult,
   KbNoteView,
   KbOrigin,
   KbSearchHit,
   KbSearchOptions,
+  KbSharePlan,
   KbSpace,
   KbSpaceInput,
   KbSyncReport,
@@ -77,6 +82,12 @@ function parseJson<T>(raw: string | null, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+function withoutBefore<T extends writer.WriteResult>(result: T): Omit<T, 'before'> {
+  const { before, ...rest } = result
+  void before
+  return rest
 }
 
 function isInside(parent: string, child: string): boolean {
@@ -683,25 +694,25 @@ export class KbService {
     this.hooks.onLocalWrite(id, [result.path], origin)
   }
 
-  async createNote(id: string, path: string, content: string, origin: KbOrigin): Promise<writer.WriteResult> {
+  async createNote(id: string, path: string, content: string, origin: KbOrigin): Promise<Omit<writer.WriteResult, 'before'>> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.createNote(row.local_path, path, content)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
   }
 
-  async replaceInNote(id: string, path: string, oldText: string, newText: string, expectedHash: string | undefined, origin: KbOrigin): Promise<writer.WriteResult> {
+  async replaceInNote(id: string, path: string, oldText: string, newText: string, expectedHash: string | undefined, origin: KbOrigin): Promise<Omit<writer.WriteResult, 'before'>> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.replaceInNote(row.local_path, path, oldText, newText, expectedHash)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
   }
 
-  async appendToNote(id: string, path: string, content: string, expectedHash: string | undefined, origin: KbOrigin): Promise<writer.WriteResult> {
+  async appendToNote(id: string, path: string, content: string, expectedHash: string | undefined, origin: KbOrigin): Promise<Omit<writer.WriteResult, 'before'>> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.appendToNote(row.local_path, path, content, expectedHash)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
   }
 
   async patchSection(
@@ -712,25 +723,196 @@ export class KbService {
     mode: 'replace' | 'append' | 'prepend',
     expectedHash: string | undefined,
     origin: KbOrigin
-  ): Promise<writer.WriteResult> {
+  ): Promise<Omit<writer.WriteResult, 'before'>> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.patchSection(row.local_path, path, heading, content, mode, expectedHash)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
   }
 
-  async setFrontmatter(id: string, path: string, patch: Record<string, unknown>, expectedHash: string | undefined, origin: KbOrigin): Promise<writer.WriteResult> {
+  async setFrontmatter(id: string, path: string, patch: Record<string, unknown>, expectedHash: string | undefined, origin: KbOrigin): Promise<Omit<writer.WriteResult, 'before'>> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.setFrontmatter(row.local_path, path, patch, expectedHash)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
   }
 
-  async trashNote(id: string, path: string, expectedHash: string | undefined, origin: KbOrigin): Promise<writer.WriteResult & { trashPath: string }> {
+  async trashNote(id: string, path: string, expectedHash: string | undefined, origin: KbOrigin): Promise<Omit<writer.WriteResult, 'before'> & { trashPath: string }> {
     const row = this.ensureWritable(id, origin)
     const result = await writer.trashNote(row.local_path, path, expectedHash)
     await this.afterWrite(id, origin, result)
-    return result
+    return withoutBefore(result)
+  }
+
+  private async familyReady(id: string): Promise<SpaceFamily> {
+    const rows = this.rows()
+    const rootId = this.rootIdOf(id, rows)
+    for (const r of rows) {
+      if (this.rootIdOf(r.id, rows) === rootId && existsSync(r.local_path)) await this.ensureIndex(r.id)
+    }
+    return this.familyOf(id)
+  }
+
+  private titleOf(spaceId: string, path: string): string {
+    return this.indexes.get(spaceId)?.notes.get(path)?.title ?? path.slice(path.lastIndexOf('/') + 1)
+  }
+
+  async leaks(id: string, paths?: string[]): Promise<KbLeak[]> {
+    const family = await this.familyReady(id)
+    const index = await this.ensureIndex(id)
+    const wanted = paths ? new Set(paths.map(normalizeRel)) : null
+    const out: KbLeak[] = []
+    for (const note of index.notes.values()) {
+      if (wanted && !wanted.has(note.path)) continue
+      for (const link of note.links) {
+        if (!link.target) continue
+        const located = family.resolve(id, note.path, link.target)
+        if (!located || family.isDescendantOrSelf(located.spaceId, id)) continue
+        if (out.some((l) => l.path === note.path && l.toSpaceId === located.spaceId && l.toPath === located.path)) continue
+        out.push({
+          path: note.path,
+          target: link.target,
+          embed: link.embed,
+          toSpaceId: located.spaceId,
+          toPath: located.path,
+          toTitle: this.titleOf(located.spaceId, located.path)
+        })
+      }
+    }
+    return out.sort((a, b) => a.path.localeCompare(b.path) || a.toPath.localeCompare(b.toPath))
+  }
+
+  private async buildMove(fromId: string, path: string, toId: string, toPath: string) {
+    const from = normalizeRel(path)
+    const dest = writer.requireNotePath(toPath)
+    if (fromId === toId && from === dest) throw new Error('The note is already there')
+    const source = await this.familyReady(fromId)
+    const target = await this.familyReady(toId)
+    if (!this.indexes.get(fromId)?.notes.has(from)) throw new Error(`Note not found: ${from}`)
+    const sameVault = source.rootId === target.rootId
+    const oldVault = source.toVault(fromId, from)
+    const newVault = target.toVault(toId, dest)
+    const owner = target.fromVault(newVault)
+    if (owner && owner.spaceId !== toId) {
+      throw new Error(`That folder belongs to another space (${this.row(owner.spaceId).name}). Choose it as the destination instead.`)
+    }
+    const destFull = resolveInSpace(this.rootPathOf(toId), dest)
+    const raw = await this.readRaw(fromId, from)
+    const before = new LinkResolver(source.vaultPaths())
+    const after = sameVault
+      ? resolverAfterMove(source.vaultPaths(), oldVault, newVault)
+      : resolverAfterMove(target.vaultPaths(), oldVault, newVault)
+
+    const own = sameVault
+      ? rewriteLinks(raw.content, {
+          beforeFrom: oldVault,
+          afterFrom: newVault,
+          before,
+          after,
+          map: (resolved) => (resolved === oldVault ? newVault : resolved)
+        })
+      : { text: raw.content, changed: 0 }
+
+    const leaks: KbLeak[] = []
+    for (const spot of findLinkSpots(raw.content)) {
+      const resolved = before.resolve(spot.target, oldVault)
+      if (!resolved || resolved === oldVault) continue
+      const located = source.fromVault(resolved)
+      if (!located) continue
+      if (sameVault && target.isDescendantOrSelf(located.spaceId, toId)) continue
+      if (leaks.some((l) => l.toSpaceId === located.spaceId && l.toPath === located.path)) continue
+      leaks.push({
+        path: dest,
+        target: spot.target,
+        embed: spot.embed,
+        toSpaceId: located.spaceId,
+        toPath: located.path,
+        toTitle: this.titleOf(located.spaceId, located.path)
+      })
+    }
+
+    const edits: Array<{ spaceId: string; path: string; text: string; before: string; count: number }> = []
+    const broken: KbSharePlan['brokenBacklinks'] = []
+    const seen = new Set<string>()
+    for (const back of source.backlinks(fromId, from)) {
+      const key = `${back.spaceId} ${back.path}`
+      if (seen.has(key) || (back.spaceId === fromId && back.path === from)) continue
+      seen.add(key)
+      if (!sameVault) {
+        broken.push({ spaceId: back.spaceId, path: back.path, title: this.titleOf(back.spaceId, back.path) })
+        continue
+      }
+      const noteVault = source.toVault(back.spaceId, back.path)
+      const current = (await this.readRaw(back.spaceId, back.path)).content
+      const result = rewriteLinks(current, {
+        beforeFrom: noteVault,
+        afterFrom: noteVault,
+        before,
+        after,
+        map: (resolved) => (resolved === oldVault ? newVault : null)
+      })
+      if (result.changed > 0) {
+        edits.push({ spaceId: back.spaceId, path: back.path, text: result.text, before: current, count: result.changed })
+      }
+    }
+
+    const plan: KbSharePlan = {
+      fromSpaceId: fromId,
+      path: from,
+      toSpaceId: toId,
+      toPath: dest,
+      exists: existsSync(destFull),
+      sameVault,
+      targetShared: this.row(toId).shared === 1,
+      ownLinksUpdated: own.changed,
+      linksUpdated: edits.map((e) => ({ spaceId: e.spaceId, path: e.path, title: this.titleOf(e.spaceId, e.path), count: e.count })),
+      brokenBacklinks: broken,
+      leaks
+    }
+    return { plan, raw, movedText: own.text, destFull, edits }
+  }
+
+  async previewMove(fromId: string, path: string, toId: string, toPath: string): Promise<KbSharePlan> {
+    return (await this.buildMove(fromId, path, toId, toPath)).plan
+  }
+
+  async moveNote(
+    fromId: string,
+    path: string,
+    toId: string,
+    toPath: string,
+    expectedHash: string | undefined,
+    origin: KbOrigin
+  ): Promise<KbMoveResult> {
+    this.ensureWritable(fromId, origin)
+    this.ensureWritable(toId, origin)
+    const { plan, raw, movedText, destFull, edits } = await this.buildMove(fromId, path, toId, toPath)
+    if (expectedHash === undefined) throw new writer.NoteConflictError(`expectedHash is required to move ${plan.path}. Read the note first.`)
+    if (raw.hash !== expectedHash) throw new writer.NoteConflictError(`${plan.path} changed since it was read. Read it again and retry.`)
+    if (plan.exists) throw new writer.NoteConflictError(`A note already exists at ${plan.toPath}`)
+    for (const e of edits) this.ensureWritable(e.spaceId, origin)
+
+    await writer.atomicWrite(destFull, movedText)
+    await fs.rm(resolveInSpace(this.rootPathOf(fromId), plan.path))
+    const results: Array<{ spaceId: string; result: writer.WriteResult }> = [
+      { spaceId: toId, result: { path: plan.toPath, hashBefore: null, hashAfter: hashContent(movedText), before: null } },
+      { spaceId: fromId, result: { path: plan.path, hashBefore: raw.hash, hashAfter: null, before: Buffer.from(raw.content, 'utf-8') } }
+    ]
+    for (const e of edits) {
+      await writer.atomicWrite(resolveInSpace(this.rootPathOf(e.spaceId), e.path), e.text)
+      results.push({
+        spaceId: e.spaceId,
+        result: { path: e.path, hashBefore: hashContent(e.before), hashAfter: hashContent(e.text), before: Buffer.from(e.before, 'utf-8') }
+      })
+    }
+    for (const { spaceId, result } of results) await this.afterWrite(spaceId, origin, result)
+    log.info(`Moved note ${plan.path} to ${this.row(toId).name}/${plan.toPath} (${edits.length} notes with updated links)`)
+    return {
+      spaceId: toId,
+      path: plan.toPath,
+      linksUpdated: plan.ownLinksUpdated + edits.reduce((n, e) => n + e.count, 0),
+      leaks: plan.leaks
+    }
   }
 
   auditLog(spaceId: string | null, limit = 200): KbAuditEntry[] {

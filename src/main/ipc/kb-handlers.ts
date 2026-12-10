@@ -16,6 +16,8 @@ import {
   vaultContaining
 } from '../kb/obsidian'
 import type { KbOrigin, KbSearchOptions, KbSpaceInput } from '../../shared/kb/types'
+import type { DialogText } from '../kb/approval'
+import { describeNoteMove } from '../kb/move-approval'
 
 type Envelope = { success: true; data?: unknown } | { success: false; error: string }
 
@@ -42,7 +44,11 @@ function rejectAssistant(event: unknown): void {
   if ((event as { __transport?: string } | null)?.__transport === 'mcp') throw new Error('Assistants change spaces through their own tools')
 }
 
-export function registerKbHandlers(kb: KbService): void {
+export interface NoteMoveGate {
+  confirm: (text: DialogText) => Promise<void>
+}
+
+export function registerKbHandlers(kb: KbService, moveGate: NoteMoveGate, locale: () => string): void {
   kbHandle('kb:list-spaces', async () => {
     await kb.whenReady()
     return kb.listSpaces()
@@ -114,6 +120,33 @@ export function registerKbHandlers(kb: KbService): void {
     'kb:set-frontmatter',
     (e, id: string, path: string, patch: Record<string, unknown>, expectedHash: string, origin?: KbOrigin) =>
       kb.setFrontmatter(id, path, patch, expectedHash, originOf(e, origin))
+  )
+  kbHandle('kb:leaks', (_e, id: string, paths?: string[]) => kb.leaks(id, paths))
+  kbHandle('kb:move-preview', (_e, id: string, path: string, toId: string, toPath: string) =>
+    kb.previewMove(id, path, toId, toPath)
+  )
+  kbHandle(
+    'kb:move-note',
+    async (e, id: string, path: string, toId: string, toPath: string, expectedHash: string, origin?: KbOrigin) => {
+      const resolved = originOf(e, origin)
+      if (resolved.source === 'mcp' && toId !== id) {
+        const plan = await kb.previewMove(id, path, toId, toPath)
+        await moveGate.confirm(
+          describeNoteMove(
+            {
+              note: plan.path,
+              fromSpace: kb.getSpace(id).name,
+              toSpace: kb.getSpace(toId).name,
+              toPath: plan.toPath,
+              toShared: plan.targetShared,
+              tokenName: resolved.tokenName ?? 'MCP'
+            },
+            locale()
+          )
+        )
+      }
+      return kb.moveNote(id, path, toId, toPath, expectedHash, resolved)
+    }
   )
   kbHandle('kb:trash-note', (e, id: string, path: string, expectedHash: string, origin?: KbOrigin) =>
     kb.trashNote(id, path, expectedHash, originOf(e, origin))

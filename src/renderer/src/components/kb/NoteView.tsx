@@ -12,7 +12,8 @@ import {
   TriangleAlert,
   LoaderCircle,
   Hash,
-  ArrowLeft
+  ArrowLeft,
+  Share2
 } from 'lucide-react'
 import { useKbStore, kbCall } from '@/stores/kb-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -20,6 +21,7 @@ import { copyText } from '@/lib/clipboard'
 import { headingSlug, basenameNoExt } from '../../../../shared/kb/wikilink'
 import { MarkdownView } from './MarkdownView'
 import { NoteHistoryDialog } from './NoteHistoryDialog'
+import { ShareNoteDialog } from './ShareNoteDialog'
 import type { KbNoteView } from '../../../../shared/kb/types'
 
 type Font = 'sans' | 'serif'
@@ -206,6 +208,7 @@ export function NoteView() {
   const [width, setWidth] = usePref<Width>('kbWidth', 'normal')
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null)
@@ -316,6 +319,10 @@ export function NoteView() {
                 <Copy className="w-3.5 h-3.5" />
                 {copied === 'path' && <span>{t('note.copied')}</span>}
               </button>
+              <button type="button" className={action} title={t('note.share')} onClick={() => setShareOpen(true)}>
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden @3xl:inline">{t('note.share')}</span>
+              </button>
               <button type="button" className={action} title={t('note.history')} onClick={() => setHistoryOpen(true)}>
                 <History className="w-3.5 h-3.5" />
               </button>
@@ -377,6 +384,7 @@ export function NoteView() {
         </aside>
       </div>
       {historyOpen && <NoteHistoryDialog note={note} onClose={() => setHistoryOpen(false)} />}
+      {shareOpen && <ShareNoteDialog note={note} onClose={() => setShareOpen(false)} />}
     </>
   )
 }
