@@ -84,5 +84,12 @@
     "deleted": "Archivo eliminado correctamente",
     "deleteConfirm": "Esta seguro de que desea eliminar este archivo? Todos los despliegues y commits asociados tambien se eliminaran.",
     "noFiles": "Aun no hay archivos gestionados. Cree uno para comenzar."
+  },
+  "syncRemote": {
+    "label": "Sincronizar con",
+    "none": "Sin sincronizar",
+    "change": "Cambiar el remoto de sincronización",
+    "uploadWarning": "Se subirá a {{name}} con todo su historial en la próxima sincronización. Una vez subido, no se puede retirar desde la app.",
+    "leaveWarning": "Lo que ya se subió a {{name}} se queda allí."
   }
 }

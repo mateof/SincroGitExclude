@@ -83,15 +83,26 @@ export function compareVersions(current: string, latest: string): number {
 }
 
 /** Newest release visible from `channel`, or null when the list has none. */
-export function pickRelease<T extends { tag_name: string; draft?: boolean }>(
+export function releaseAssetName(version: string, suffix: string): string {
+  return `sincrogitexclude-${version.replace(/^v/, '')}${suffix}`
+}
+
+export function hasAsset(release: { tag_name: string; assets?: Array<{ name?: string }> }, suffix: string): boolean {
+  const name = releaseAssetName(release.tag_name, suffix)
+  return (release.assets ?? []).some((a) => a.name === name)
+}
+
+export function pickRelease<T extends { tag_name: string; draft?: boolean; assets?: Array<{ name?: string }> }>(
   releases: T[],
-  channel: Channel
+  channel: Channel,
+  assetSuffix: string | null = null
 ): T | null {
   const allowed = visibleFrom(channel)
   return (
     releases
       .filter((r) => !r.draft && parseVersion(r.tag_name) !== null)
       .filter((r) => allowed.includes(channelOf(r.tag_name)))
+      .filter((r) => assetSuffix === null || hasAsset(r, assetSuffix))
       .sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0] ?? null
   )
 }

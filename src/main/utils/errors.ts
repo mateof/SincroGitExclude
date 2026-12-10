@@ -1,3 +1,6 @@
+import { realpathSync } from 'fs'
+import { basename as basenamePath, dirname as dirnamePath, join as joinPath, resolve as resolvePath } from 'path'
+
 /**
  * Turns low-level errors into messages that tell the user what to do.
  *
@@ -7,8 +10,16 @@
  * connection, and SQLite then fails intermittently with "disk I/O error".
  * The raw message gives no hint of that, so operations looked randomly broken.
  */
-export function describeError(error: unknown): string {
+export function describeError(error: unknown, platform: NodeJS.Platform = process.platform): string {
   const message = error instanceof Error ? error.message : String(error)
+
+  if (platform === 'darwin' && /Failed to connect to \S+ port \d+ after \d+ ms|No route to host/i.test(message)) {
+    return (
+      `${message}. If the server is on your local network (a NAS or a home server), macOS may be blocking ` +
+      'this app: check System Settings → Privacy & Security → Local Network, or quit the app completely ' +
+      'and open it again from the Dock or the Finder.'
+    )
+  }
 
   if (/disk I\/O error|database disk image is malformed|SQLITE_IOERR/i.test(message)) {
     return (
@@ -66,9 +77,28 @@ const CLOUD_SYNC_MARKERS = [
   'SynologyDrive'
 ]
 
+function hasCloudMarker(path: string): boolean {
+  const normalized = path.replace(/\\/g, '/').toLowerCase()
+  return CLOUD_SYNC_MARKERS.some((marker) => normalized.includes('/' + marker.toLowerCase()))
+}
+
+function realPathOfNearestExisting(path: string): string | null {
+  let current = resolvePath(path)
+  const missing: string[] = []
+  for (;;) {
+    try {
+      return joinPath(realpathSync.native(current), ...missing.reverse())
+    } catch {
+      const parent = dirnamePath(current)
+      if (parent === current) return null
+      missing.push(basenamePath(current))
+      current = parent
+    }
+  }
+}
+
 export function isCloudSyncedPath(path: string): boolean {
-  const normalized = path.replace(/\\/g, '/')
-  return CLOUD_SYNC_MARKERS.some((marker) =>
-    normalized.toLowerCase().includes('/' + marker.toLowerCase())
-  )
+  if (hasCloudMarker(path)) return true
+  const real = realPathOfNearestExisting(path)
+  return real !== null && hasCloudMarker(real)
 }

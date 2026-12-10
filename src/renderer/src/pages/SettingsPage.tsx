@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useFileStore } from '@/stores/file-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -7,6 +8,9 @@ import { DataDirChangeDialog } from '@/components/settings/DataDirChangeDialog'
 import { UpdateChecker } from '@/components/settings/UpdateChecker'
 import { LogViewer } from '@/components/settings/LogViewer'
 import { WebServerSettings } from '@/components/settings/WebServerSettings'
+import { SyncSettings } from '@/components/settings/SyncSettings'
+import { McpSettings } from '@/components/settings/McpSettings'
+import { KnowledgeSettings } from '@/components/settings/KnowledgeSettings'
 import {
   Globe,
   Download,
@@ -25,16 +29,39 @@ import {
   RotateCcw,
   ExternalLink,
   Camera,
-  ScrollText
+  ScrollText,
+  SlidersHorizontal,
+  Bot,
+  BookOpen,
+  type LucideIcon
 } from 'lucide-react'
+import { usePreferencesStore } from '@/stores/preferences-store'
+import { useUpdateStore } from '@/stores/update-store'
+
+const SECTIONS: Array<{ id: string; icon: LucideIcon }> = [
+  { id: 'general', icon: SlidersHorizontal },
+  { id: 'data', icon: Database },
+  { id: 'sync', icon: GitBranch },
+  { id: 'web', icon: Globe },
+  { id: 'mcp', icon: Bot },
+  { id: 'knowledge', icon: BookOpen },
+  { id: 'about', icon: Info }
+]
+const SECTION_KEY = 'settingsSection'
+
+function initialSection(): string {
+  if (useUpdateStore.getState().reveal) return 'about'
+  const stored = localStorage.getItem(SECTION_KEY)
+  return SECTIONS.some((s) => s.id === stored) ? stored! : 'general'
+}
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
   const { tags, loadTags, deleteTag, loadFiles } = useFileStore()
   const { theme, setTheme, isWebMode } = useUIStore()
-  const [autoExclude, setAutoExclude] = useState(() => localStorage.getItem('autoExclude') !== 'false')
-  const [snapshotsEnabled, setSnapshotsEnabled] = useState(() => localStorage.getItem('snapshotsEnabled') !== 'false')
+  const { preferences, update: updatePreferences } = usePreferencesStore()
+  const { autoExclude, snapshotsEnabled } = preferences
   const [confirmDeleteTagId, setConfirmDeleteTagId] = useState<string | null>(null)
   const [exportLoading, setExportLoading] = useState(false)
   const [paths, setPaths] = useState<{ dbPath: string; filesDir: string; appDataDir: string; defaultDataDir: string; isCustom: boolean; isCloudSynced: boolean; appVersion: string } | null>(null)
@@ -43,6 +70,18 @@ export function SettingsPage() {
   const [targetHasData, setTargetHasData] = useState(false)
   const [isResetDialog, setIsResetDialog] = useState(false)
   const [logsOpen, setLogsOpen] = useState(false)
+  const [section, setSection] = useState(initialSection)
+  const reveal = useUpdateStore((s) => s.reveal)
+
+  useEffect(() => {
+    if (reveal) setSection('about')
+  }, [reveal])
+
+  const openSection = (id: string): void => {
+    setSection(id)
+    localStorage.setItem(SECTION_KEY, id)
+  }
+  const hide = (id: string): string => (section === id ? '' : ' hidden')
 
   useEffect(() => {
     loadTags()
@@ -70,14 +109,11 @@ export function SettingsPage() {
   }
 
   const handleAutoExcludeChange = (value: boolean) => {
-    setAutoExclude(value)
-    localStorage.setItem('autoExclude', String(value))
+    updatePreferences({ autoExclude: value })
   }
 
   const handleSnapshotsChange = (value: boolean) => {
-    setSnapshotsEnabled(value)
-    localStorage.setItem('snapshotsEnabled', String(value))
-    window.api.invoke('snapshots:set-enabled', value)
+    updatePreferences({ snapshotsEnabled: value })
   }
 
   const handleChangeDir = async () => {
@@ -150,12 +186,32 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="p-6 max-w-2xl mx-auto">
-      <h1 className="text-xl font-bold mb-6">{t('title')}</h1>
+    <div className="@container flex flex-wrap items-start min-h-full">
+      <nav
+        aria-label={t('title')}
+        className="sticky top-0 z-10 basis-full @3xl:basis-56 shrink-0 flex @3xl:flex-col gap-1 overflow-x-auto p-2 @3xl:p-4 @3xl:pt-6 bg-background/95 backdrop-blur border-b @3xl:border-b-0 @3xl:border-r border-border @3xl:min-h-full"
+      >
+        <h1 className="hidden @3xl:block text-xs font-semibold uppercase tracking-wide text-muted-foreground px-2.5 mb-2">{t('title')}</h1>
+        {SECTIONS.map(({ id, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => openSection(id)}
+            aria-current={section === id ? 'page' : undefined}
+            className={`inline-flex items-center gap-2 shrink-0 px-2.5 py-1.5 text-sm rounded-lg transition-colors text-left ${
+              section === id ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+            }`}
+          >
+            <Icon className="w-4 h-4 shrink-0" />
+            {t(`sections.${id}`)}
+          </button>
+        ))}
+      </nav>
 
-      <div className="space-y-6">
+      <div className="space-y-6 basis-full @3xl:basis-0 flex-1 min-w-0 max-w-3xl p-6 @3xl:px-8">
+        <h2 className="text-xl font-bold">{t(`sections.${section}`)}</h2>
         {/* Theme */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('general')}`}>
           <div className="flex items-center gap-2 mb-3">
             {theme === 'dark' ? (
               <Moon className="w-4 h-4 text-muted-foreground" />
@@ -192,7 +248,7 @@ export function SettingsPage() {
         </div>
 
         {/* Language */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('general')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Globe className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('language.label')}</h3>
@@ -223,7 +279,7 @@ export function SettingsPage() {
         </div>
 
         {/* Git Exclude */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('general')}`}>
           <div className="flex items-center gap-2 mb-3">
             <GitBranch className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('autoExclude.label')}</h3>
@@ -254,7 +310,7 @@ export function SettingsPage() {
         </div>
 
         {/* Snapshots */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('general')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Camera className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('snapshots.label')}</h3>
@@ -286,7 +342,7 @@ export function SettingsPage() {
 
         {/* Application Data */}
         {paths && (
-          <div className="bg-card border border-border rounded-xl p-4">
+          <div className={`bg-card border border-border rounded-xl p-4${hide('data')}`}>
             <div className="flex items-center gap-2 mb-1">
               <Database className="w-4 h-4 text-muted-foreground" />
               <h3 className="text-sm font-semibold">{t('appData.label')}</h3>
@@ -365,10 +421,16 @@ export function SettingsPage() {
         )}
 
         {/* Web access */}
-        <WebServerSettings />
+        <div className={hide('web')}><WebServerSettings /></div>
+
+        <div className={hide('sync')}><SyncSettings /></div>
+
+        <div className={hide('mcp')}><McpSettings /></div>
+
+        <div className={hide('knowledge')}><KnowledgeSettings /></div>
 
         {/* Tags Management */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('general')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Tags className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('tags.label')}</h3>
@@ -412,7 +474,7 @@ export function SettingsPage() {
         </div>
 
         {/* Export */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('data')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Download className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('export.label')}</h3>
@@ -429,7 +491,7 @@ export function SettingsPage() {
         </div>
 
         {/* Import */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('data')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Upload className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('import.label')}</h3>
@@ -446,7 +508,7 @@ export function SettingsPage() {
         </div>
 
         {/* Logs */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('about')}`}>
           <div className="flex items-center gap-2 mb-3">
             <ScrollText className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('logs.label')}</h3>
@@ -462,7 +524,7 @@ export function SettingsPage() {
         </div>
 
         {/* About */}
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className={`bg-card border border-border rounded-xl p-4${hide('about')}`}>
           <div className="flex items-center gap-2 mb-3">
             <Info className="w-4 h-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">{t('about.label')}</h3>
@@ -486,7 +548,7 @@ export function SettingsPage() {
         </div>
 
         {/* Message */}
-        {message && (
+        {message && section === 'data' && (
           <div
             className={`flex items-center gap-2 p-3 rounded-lg text-xs ${
               message.type === 'success'
@@ -504,15 +566,18 @@ export function SettingsPage() {
         )}
       </div>
 
-      <LogViewer open={logsOpen} onOpenChange={setLogsOpen} />
+      {createPortal(<LogViewer open={logsOpen} onOpenChange={setLogsOpen} />, document.body)}
 
-      <DataDirChangeDialog
-        open={changeDirOpen}
-        onOpenChange={setChangeDirOpen}
-        targetDir={newDir}
-        targetHasData={targetHasData}
-        isReset={isResetDialog}
-      />
+      {createPortal(
+        <DataDirChangeDialog
+          open={changeDirOpen}
+          onOpenChange={setChangeDirOpen}
+          targetDir={newDir}
+          targetHasData={targetHasData}
+          isReset={isResetDialog}
+        />,
+        document.body
+      )}
     </div>
   )
 }

@@ -14,8 +14,10 @@ import { FileContentModal, type FileContentEntry } from '@/components/diff/FileC
 import { DeleteConfirmDialog } from '@/components/deployments/DeleteConfirmDialog'
 import { ApplyFromDialog } from '@/components/deployments/ApplyFromDialog'
 import { PartialDeployDialog } from '@/components/deployments/PartialDeployDialog'
+import { IncomingBanner } from '@/components/deployments/IncomingBanner'
+import { remoteOf, useSyncStore } from '@/stores/sync-store'
 import type { Deployment, CommitInfo, IpcResult } from '@/types'
-import { Pencil, Trash2, ArrowLeft, FolderArchive, HardDrive, GitBranch, EyeOff } from 'lucide-react'
+import { Pencil, Trash2, ArrowLeft, FolderArchive, HardDrive, GitBranch, EyeOff, Cloud, CloudOff } from 'lucide-react'
 
 interface FileDetailPageProps {
   fileId: string
@@ -29,6 +31,7 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
   const { refreshChangedFileIds } = useWatcherStore()
   const { selectFile } = useUIStore()
   const file = files.find((f) => f.id === fileId)
+  const syncConfig = useSyncStore((s) => s.config)
 
   const [showEdit, setShowEdit] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -418,6 +421,17 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
                 {t('bundle', { defaultValue: 'Bundle' })}
               </span>
             )}
+            {syncConfig && syncConfig.remotes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEdit(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-secondary rounded-full text-muted-foreground hover:text-foreground"
+                data-tooltip={t('syncRemote.change')}
+              >
+                {remoteOf(syncConfig, file.syncRemoteId) ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
+                {remoteOf(syncConfig, file.syncRemoteId)?.name ?? t('syncRemote.none')}
+              </button>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             {tc('labels.created', { defaultValue: 'Created' })}: {new Date(file.createdAt).toLocaleDateString()}
@@ -450,6 +464,8 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
           </button>
         </div>
       </div>
+
+      <IncomingBanner fileId={fileId} deployments={deployments} onBring={setApplyFromDeployment} />
 
       {/* Tabs */}
       <div className="flex items-center gap-1 mb-4 border-b border-border">
@@ -599,6 +615,7 @@ export function FileDetailPage({ fileId }: FileDetailPageProps) {
           onOpenChange={(open) => !open && setApplyFromDeployment(null)}
           targetDeployment={applyFromDeployment}
           allDeployments={deployments}
+          isBundle={file.type === 'bundle'}
           onApplied={handleApplied}
         />
       )}

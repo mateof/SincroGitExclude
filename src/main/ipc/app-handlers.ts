@@ -12,6 +12,8 @@ import {
   FILES_DIR
 } from '../app-paths'
 import { closeDb } from '../database/connection'
+import { bundlePathOf } from '../update/mac-bundle'
+import { reopenThroughLaunchServices } from '../relaunch'
 import log from 'electron-log'
 
 const WEB_MODE_RELAUNCH_ERROR =
@@ -20,7 +22,9 @@ const WEB_MODE_RELAUNCH_ERROR =
 function relaunchApp(): void {
   closeDb()
   if (app.isPackaged) {
-    app.relaunch()
+    const bundle = process.platform === 'darwin' ? bundlePathOf(process.execPath) : null
+    if (bundle) reopenThroughLaunchServices(process.pid, bundle)
+    else app.relaunch()
   }
   BrowserWindow.getAllWindows().forEach((w) => w.destroy())
   app.exit(0)
@@ -54,17 +58,17 @@ function findGitRoot(filePath: string): string | null {
  */
 function listFilesRecursive(dirPath: string): string[] {
   const results: string[] = []
-  const entries = readdirSync(dirPath, { withFileTypes: true })
-  for (const entry of entries) {
-    if (entry.name === '.git') continue
-    const fullPath = join(dirPath, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...listFilesRecursive(fullPath))
-    } else {
-      results.push(fullPath)
+  const pending = [dirPath]
+  while (pending.length > 0) {
+    const current = pending.pop()!
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === '.git') continue
+      const fullPath = join(current, entry.name)
+      if (entry.isDirectory()) pending.push(fullPath)
+      else results.push(fullPath)
     }
   }
-  return results
+  return results.sort()
 }
 
 /**

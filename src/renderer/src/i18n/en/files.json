@@ -84,5 +84,12 @@
     "deleted": "File deleted successfully",
     "deleteConfirm": "Are you sure you want to delete this file? All associated deployments and commits will also be removed.",
     "noFiles": "No managed files yet. Create one to get started."
+  },
+  "syncRemote": {
+    "label": "Sync with",
+    "none": "Not synced",
+    "change": "Change the sync remote",
+    "uploadWarning": "It will be uploaded to {{name}} with its whole history on the next sync. Once uploaded, the app cannot take it back.",
+    "leaveWarning": "What was already uploaded to {{name}} stays there."
   }
 }

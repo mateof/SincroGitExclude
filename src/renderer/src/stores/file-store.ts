@@ -48,6 +48,7 @@ function mapFileRow(row: Record<string, unknown>): ManagedFile {
     alias: row.alias as string,
     type: (row.type as 'file' | 'bundle') || 'file',
     useAutoIcon: row.use_auto_icon !== 0,
+    syncRemoteId: (row.sync_remote_id as string | null | undefined) ?? null,
     tags: mapTags(row.tags),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string
