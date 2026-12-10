@@ -18,6 +18,7 @@ export interface ReleaseInfo {
   html_url: string
   draft?: boolean
   published_at?: string
+  assets?: Array<{ name?: string }>
 }
 
 interface UpdateStore {
@@ -122,8 +123,11 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
   clearReveal: () => set({ reveal: false })
 }))
 
-export function availableUpdate(state: Pick<UpdateStore, 'releases' | 'channel' | 'currentVersion'>): ReleaseInfo | null {
+export function availableUpdate(
+  state: Pick<UpdateStore, 'releases' | 'channel' | 'currentVersion' | 'capability'>
+): ReleaseInfo | null {
   if (!state.releases || !state.currentVersion) return null
-  const newest = pickRelease(state.releases, state.channel)
+  const suffix = state.capability?.supported ? state.capability.assetSuffix : null
+  const newest = pickRelease(state.releases, state.channel, suffix)
   return newest && compareVersions(state.currentVersion, newest.tag_name) < 0 ? newest : null
 }

@@ -97,7 +97,7 @@ function NoticeDialog({ release, currentVersion, onClose }: { release: ReleaseIn
 }
 
 function DesktopUpdateNotice() {
-  const { currentVersion, channel, releases, notice, progress } = useUpdateStore()
+  const { currentVersion, channel, releases, notice, progress, capability } = useUpdateStore()
   const inSettings = useUIStore((s) => s.currentView === 'settings')
   const [shown, setShown] = useState<ReleaseInfo | null>(null)
   const [tick, setTick] = useState(0)
@@ -127,11 +127,11 @@ function DesktopUpdateNotice() {
   useEffect(() => {
     if (tick === 0 || shown || inSettings || !currentVersion) return
     if (progress && progress.phase !== 'idle') return
-    const release = availableUpdate({ releases, channel, currentVersion })
+    const release = availableUpdate({ releases, channel, currentVersion, capability })
     if (!release || !shouldNotify(currentVersion, release.tag_name, notice, Date.now())) return
     if (dialogIsOpen() || Date.now() - lastKey.current < TYPING_PAUSE_MS) return
     setShown(release)
-  }, [tick, shown, inSettings, currentVersion, progress, releases, channel, notice])
+  }, [tick, shown, inSettings, currentVersion, progress, releases, channel, notice, capability])
 
   if (!shown || !currentVersion) return null
   return <NoticeDialog release={shown} currentVersion={currentVersion} onClose={() => setShown(null)} />

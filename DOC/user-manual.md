@@ -221,7 +221,7 @@ Tags help organize managed files with colored labels.
 
 ### Managing Tags
 
-- Go to **Settings > Manage tags** to view all tags.
+- Go to **Settings > General > Manage tags** to view all tags.
 - You can delete tags from the settings. Tags in use will remain assigned to files until removed manually.
 
 ---
@@ -248,7 +248,16 @@ The export includes the database and all file version histories. Use this to cre
 
 ## Settings
 
-Access settings from the gear icon in the header.
+Access settings from the gear icon in the header. They are grouped in sections, listed in a menu on the left (or as tabs on top when the window is narrow):
+
+- **General**: theme, language, auto-exclude, snapshots and tags.
+- **Data**: where the data lives, export and import.
+- **Sync**: remote sync between computers.
+- **Web access** and **MCP access**.
+- **Knowledge**: semantic search.
+- **About**: version, updates and the application log.
+
+The app remembers the last section you opened.
 
 ### Theme
 

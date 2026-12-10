@@ -4,6 +4,7 @@ export interface UpdateCapability {
   supported: boolean
   blocker: UpdateBlocker | null
   platform: string
+  assetSuffix: string | null
 }
 
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing'

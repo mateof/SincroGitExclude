@@ -6,7 +6,7 @@ import { pushEvent } from '../events'
 import type { UpdateCapability, UpdateState } from '../../shared/update-types'
 import { downloadAsset, type FetchLike } from './download'
 import { bundlePathOf, createStageDir, removeAppTree, removeStaleStages, stageFromImage, updateBlocker } from './mac-bundle'
-import { assertNewerVersion, releaseApiUrl, selectMacAsset, selectWindowsAsset, type GithubRelease, type UpdateAsset } from './release'
+import { assertNewerVersion, assetSuffixFor, releaseApiUrl, selectMacAsset, selectWindowsAsset, type GithubRelease, type UpdateAsset } from './release'
 import { spawnSwap } from './swap'
 import {
   assertWindowsExecutable,
@@ -40,7 +40,8 @@ export class UpdateService {
       process.platform === 'win32'
         ? windowsUpdateBlocker({ packaged: app.isPackaged, execPath: process.execPath })
         : updateBlocker({ platform: process.platform, packaged: app.isPackaged, execPath: process.execPath })
-    return { supported: blocker === null, blocker, platform: process.platform }
+    const arch = app.runningUnderARM64Translation ? 'arm64' : process.arch
+    return { supported: blocker === null, blocker, platform: process.platform, assetSuffix: assetSuffixFor(process.platform, arch) }
   }
 
   current(): UpdateState {

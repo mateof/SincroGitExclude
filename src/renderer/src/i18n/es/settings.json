@@ -274,5 +274,14 @@
       "revoke": "Revocar",
       "revokeConfirm": "¿Revocar este token? El equipo que lo use perderá el acceso."
     }
+  },
+  "sections": {
+    "general": "General",
+    "data": "Datos",
+    "sync": "Sincronización",
+    "web": "Acceso web",
+    "mcp": "Acceso MCP",
+    "knowledge": "Conocimiento",
+    "about": "Acerca de"
   }
 }

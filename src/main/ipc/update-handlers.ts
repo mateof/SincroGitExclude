@@ -5,7 +5,7 @@ import type { UpdateService } from '../update/update-service'
 
 export function registerUpdateHandlers(update: UpdateService): void {
   kbHandle('update:capability', (e) =>
-    isWebEvent(e) ? { supported: false, blocker: 'platform', platform: 'web' } : update.capability()
+    isWebEvent(e) ? { supported: false, blocker: 'platform', platform: 'web', assetSuffix: null } : update.capability()
   )
   kbHandle('update:state', () => update.current())
   kbHandle('update:download', (e, version: string) => {

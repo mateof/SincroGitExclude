@@ -4,7 +4,8 @@ import { createHash } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { assertNewerVersion, selectMacAsset, selectWindowsAsset, type GithubRelease } from '../src/main/update/release'
+import { assertNewerVersion, assetSuffixFor, selectMacAsset, selectWindowsAsset, type GithubRelease } from '../src/main/update/release'
+import { pickRelease } from '../src/shared/update-channels'
 import { downloadAsset, type FetchLike } from '../src/main/update/download'
 import { bundlePathOf, createStageDir, removeStaleStages, stageFromImage, updateBlocker } from '../src/main/update/mac-bundle'
 import { swapArguments } from '../src/main/update/swap'
@@ -363,4 +364,23 @@ describe.skipIf(!pwsh || process.platform === 'win32')('running the Windows inst
     expect(existsSync(downloadDir)).toBe(false)
     expect(existsSync(join(root, 'opened'))).toBe(true)
   }, 90_000)
+})
+
+describe('choosing which version to offer', () => {
+  const published = (tag: string, names: string[]) => ({ tag_name: tag, assets: names.map((name) => ({ name })) })
+
+  it('skips a release that has no build for this computer, like dev.15 without the macOS image', () => {
+    const releases = [
+      published('v1.21.0-dev.15', ['sincrogitexclude-1.21.0-dev.15-setup.exe']),
+      published('v1.21.0-dev.14', ['sincrogitexclude-1.21.0-dev.14-arm64.dmg', 'sincrogitexclude-1.21.0-dev.14-setup.exe'])
+    ]
+    expect(pickRelease(releases, 'dev', assetSuffixFor('darwin', 'arm64'))?.tag_name).toBe('v1.21.0-dev.14')
+    expect(pickRelease(releases, 'dev', assetSuffixFor('win32', 'x64'))?.tag_name).toBe('v1.21.0-dev.15')
+    expect(pickRelease(releases, 'dev')?.tag_name).toBe('v1.21.0-dev.15')
+  })
+
+  it('names the files the same way the download looks for them', () => {
+    expect(assetSuffixFor('linux', 'x64')).toBeNull()
+    expect(selectMacAsset(release(), version, 'arm64').url).toContain(`sincrogitexclude-${version}${assetSuffixFor('darwin', 'arm64')}`)
+  })
 })

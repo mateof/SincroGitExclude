@@ -1,4 +1,4 @@
-import { compareVersions, parseVersion } from '../../shared/update-channels'
+import { compareVersions, parseVersion, releaseAssetName } from '../../shared/update-channels'
 
 export const GITHUB_REPO = 'mateof/SincroGitExclude'
 const MAX_ASSET_BYTES = 2 * 1024 * 1024 * 1024
@@ -29,12 +29,18 @@ export function assertNewerVersion(current: string, version: string): void {
   }
 }
 
+export function assetSuffixFor(platform: string, arch: string): string | null {
+  if (platform === 'darwin') return `-${arch}.dmg`
+  if (platform === 'win32') return '-setup.exe'
+  return null
+}
+
 export function selectMacAsset(release: GithubRelease, version: string, arch: string): UpdateAsset {
-  return selectAsset(release, version, `sincrogitexclude-${version}-${arch}.dmg`, `macOS build for ${arch}`)
+  return selectAsset(release, version, releaseAssetName(version, assetSuffixFor('darwin', arch)!), `macOS build for ${arch}`)
 }
 
 export function selectWindowsAsset(release: GithubRelease, version: string): UpdateAsset {
-  return selectAsset(release, version, `sincrogitexclude-${version}-setup.exe`, 'Windows installer')
+  return selectAsset(release, version, releaseAssetName(version, assetSuffixFor('win32', 'x64')!), 'Windows installer')
 }
 
 function selectAsset(release: GithubRelease, version: string, name: string, what: string): UpdateAsset {
