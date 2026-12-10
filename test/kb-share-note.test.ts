@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { LinkResolver } from '../src/main/kb/index/resolver'
-import { findLinkSpots, markdownTargetFor, resolverAfterMove, rewriteLinks, wikiTargetFor } from '../src/main/kb/share-note'
+import { findLinkSpots, freePath, markdownTargetFor, resolverAfterMove, rewriteLinks, wikiTargetFor } from '../src/main/kb/share-note'
 
 const vault = [
   'Inbox.md',
@@ -94,5 +94,14 @@ describe('moving a note keeps every link pointing where it pointed', () => {
     expect(
       rewriteLinks(text, { beforeFrom: 'Inbox.md', afterFrom: 'Inbox.md', before, after, map: (r) => (r === from ? to : null) })
     ).toEqual({ text, changed: 0 })
+  })
+})
+
+describe('naming a moved file', () => {
+  it('keeps the name when it is free and numbers it before the extension when it is not', () => {
+    const taken = new Set(['Equipo/logo.png', 'Equipo/logo 1.png', 'README'])
+    expect(freePath('Equipo/diagrama.png', (p) => taken.has(p))).toBe('Equipo/diagrama.png')
+    expect(freePath('Equipo/logo.png', (p) => taken.has(p))).toBe('Equipo/logo 2.png')
+    expect(freePath('README', (p) => taken.has(p))).toBe('README 1')
   })
 })

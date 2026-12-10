@@ -398,27 +398,29 @@ export function registerKnowledgeTools(ctx: ToolContext): void {
     {
       title: 'Move or share a note',
       description:
-        'Move a note to another folder or to another space, for example a shared team space nested in the vault. Links that would break are rewritten in the moved note and in the notes that link to it. With dryRun it only returns the plan: links to update, links that will break (other vault) and leaks, the notes and attachments outside the destination that the note links to. Moving to another space asks the person in the app window. Needs the hash from kb_read.',
+        'Move a note to another folder or to another space, for example a shared team space nested in the vault. Links that would break are rewritten in the moved note and in the notes that link to it. With dryRun it only returns the plan: links to update, links that will break (other vault), leaks (the notes and attachments outside the destination that the note links to) and attachments, the ones only this note uses. Attachments are moved only with moveAttachments: true; suggest it to the person and ask before. Moving to another space asks the person in the app window. Needs the hash from kb_read.',
       inputSchema: {
         spaceId: spaceRef,
         path: z.string(),
         toSpaceId: z.string().optional().describe('Destination space id or name. Defaults to the same space.'),
         toPath: z.string().describe('Path of the note in the destination space, for example "Arquitectura.md"'),
         expectedHash: z.string().optional().describe('Required unless dryRun'),
-        dryRun: z.boolean().optional()
+        dryRun: z.boolean().optional(),
+        moveAttachments: z.boolean().optional().describe('Also move the attachments only this note uses. Only when the person agreed.')
       }
     },
-    async ({ spaceId, path, toSpaceId, toPath, expectedHash, dryRun }) => {
+    async ({ spaceId, path, toSpaceId, toPath, expectedHash, dryRun, moveAttachments }) => {
       const space = await resolveSpaceRef(ctx, spaceId)
       const target = toSpaceId ? await resolveSpaceRef(ctx, toSpaceId) : space
-      const plan = await call<KbSharePlan>('kb:move-preview', space.id, path, target.id, toPath)
-      const outside = plan.linksUpdated.filter((n) => !canAccessSpace(ctx.grant, n.spaceId))
+      const plan = await call<KbSharePlan>('kb:move-preview', space.id, path, target.id, toPath, moveAttachments === true)
+      const touched = [...plan.linksUpdated, ...(moveAttachments ? plan.attachments : [])]
+      const outside = touched.filter((n) => !canAccessSpace(ctx.grant, n.spaceId))
       if (outside.length > 0) {
         throw new ToolFailure('Moving it would change notes in spaces this token cannot write. Ask the person to move it in the app.')
       }
       if (dryRun) return plan
       if (!expectedHash) throw new ToolFailure('expectedHash is required. Read the note with kb_read first.')
-      return call('kb:move-note', space.id, path, target.id, toPath, expectedHash, origin(ctx, 'kb_move_note'))
+      return call('kb:move-note', space.id, path, target.id, toPath, expectedHash, origin(ctx, 'kb_move_note'), moveAttachments === true)
     },
     { area: 'kb' }
   )

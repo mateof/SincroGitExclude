@@ -77,6 +77,8 @@ export interface KbSharePlan {
   linksUpdated: Array<KbNoteRef & { count: number }>
   brokenBacklinks: KbNoteRef[]
   leaks: KbLeak[]
+  attachments: Array<{ spaceId: string; path: string; toPath: string }>
+  attachmentsIncluded: boolean
 }
 
 export interface KbMoveResult {
@@ -84,6 +86,7 @@ export interface KbMoveResult {
   path: string
   linksUpdated: number
   leaks: KbLeak[]
+  attachmentsMoved: number
 }
 
 export type KbSyncTrigger = 'manual' | 'assistant' | 'schedule' | 'write' | 'assistant-write' | 'external' | 'app'

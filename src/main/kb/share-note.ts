@@ -120,9 +120,33 @@ export function rewriteLinks(text: string, input: RewriteInput): { text: string;
   return { text: out, changed: edits.length }
 }
 
-export function resolverAfterMove(paths: Iterable<string>, from: string, to: string): LinkResolver {
+export interface PathMove {
+  from: string
+  to: string
+}
+
+export function resolverAfterMoves(paths: Iterable<string>, moves: PathMove[]): LinkResolver {
+  const gone = new Set(moves.map((m) => m.from))
   const resolver = new LinkResolver()
-  for (const p of paths) if (p !== from) resolver.add(p)
-  resolver.add(to)
+  for (const p of paths) if (!gone.has(p)) resolver.add(p)
+  for (const m of moves) resolver.add(m.to)
   return resolver
+}
+
+export function resolverAfterMove(paths: Iterable<string>, from: string, to: string): LinkResolver {
+  return resolverAfterMoves(paths, [{ from, to }])
+}
+
+export function freePath(wanted: string, taken: (path: string) => boolean): string {
+  if (!taken(wanted)) return wanted
+  const slash = wanted.lastIndexOf('/')
+  const dir = wanted.slice(0, slash + 1)
+  const name = wanted.slice(slash + 1)
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  const ext = dot > 0 ? name.slice(dot) : ''
+  for (let n = 1; ; n++) {
+    const candidate = `${dir}${stem} ${n}${ext}`
+    if (!taken(candidate)) return candidate
+  }
 }

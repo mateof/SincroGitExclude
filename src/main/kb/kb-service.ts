@@ -13,10 +13,10 @@ import { clearGitCredentials, hasGitCredential } from './git-credentials'
 import { deleteSecret } from './secret-vault'
 import { parseRemote } from '../../shared/kb/git-remote'
 import * as writer from './note-writer'
-import { isImagePath, extensionOf } from '../../shared/kb/wikilink'
+import { isImagePath, isNotePath, extensionOf } from '../../shared/kb/wikilink'
 import { fuseRrf } from './semantic/vector-store'
 import { LinkResolver } from './index/resolver'
-import { findLinkSpots, resolverAfterMove, rewriteLinks } from './share-note'
+import { findLinkSpots, freePath, resolverAfterMoves, rewriteLinks, type PathMove } from './share-note'
 import type {
   KbAuditEntry,
   KbBackend,
@@ -782,7 +782,7 @@ export class KbService {
     return out.sort((a, b) => a.path.localeCompare(b.path) || a.toPath.localeCompare(b.toPath))
   }
 
-  private async buildMove(fromId: string, path: string, toId: string, toPath: string) {
+  private async buildMove(fromId: string, path: string, toId: string, toPath: string, withAttachments: boolean) {
     const from = normalizeRel(path)
     const dest = writer.requireNotePath(toPath)
     if (fromId === toId && from === dest) throw new Error('The note is already there')
@@ -799,24 +799,51 @@ export class KbService {
     const destFull = resolveInSpace(this.rootPathOf(toId), dest)
     const raw = await this.readRaw(fromId, from)
     const before = new LinkResolver(source.vaultPaths())
-    const after = sameVault
-      ? resolverAfterMove(source.vaultPaths(), oldVault, newVault)
-      : resolverAfterMove(target.vaultPaths(), oldVault, newVault)
 
-    const own = sameVault
-      ? rewriteLinks(raw.content, {
-          beforeFrom: oldVault,
-          afterFrom: newVault,
-          before,
-          after,
-          map: (resolved) => (resolved === oldVault ? newVault : resolved)
+    const attachments: Array<{ spaceId: string; path: string; toPath: string; move: PathMove }> = []
+    {
+      const slash = dest.lastIndexOf('/')
+      const destDir = slash >= 0 ? dest.slice(0, slash + 1) : ''
+      const toRoot = this.rootPathOf(toId)
+      const claimed = new Set<string>([dest])
+      for (const spot of findLinkSpots(raw.content)) {
+        const resolved = before.resolve(spot.target, oldVault)
+        if (!resolved || isNotePath(resolved) || attachments.some((a) => a.move.from === resolved)) continue
+        const located = source.fromVault(resolved)
+        if (!located) continue
+        if (sameVault && target.isDescendantOrSelf(located.spaceId, toId)) continue
+        const usedElsewhere = source
+          .backlinks(located.spaceId, located.path)
+          .some((b) => !(b.spaceId === fromId && b.path === from))
+        if (usedElsewhere) continue
+        const name = located.path.slice(located.path.lastIndexOf('/') + 1)
+        const attachmentPath = freePath(`${destDir}${name}`, (p) => claimed.has(p) || existsSync(resolveInSpace(toRoot, p)))
+        claimed.add(attachmentPath)
+        attachments.push({
+          spaceId: located.spaceId,
+          path: located.path,
+          toPath: attachmentPath,
+          move: { from: resolved, to: target.toVault(toId, attachmentPath) }
         })
-      : { text: raw.content, changed: 0 }
+      }
+    }
+
+    const moves: PathMove[] = [{ from: oldVault, to: newVault }, ...(withAttachments ? attachments.map((a) => a.move) : [])]
+    const movedTo = new Map(moves.map((m) => [m.from, m.to]))
+    const after = resolverAfterMoves(sameVault ? source.vaultPaths() : target.vaultPaths(), moves)
+
+    const own = rewriteLinks(raw.content, {
+      beforeFrom: oldVault,
+      afterFrom: newVault,
+      before,
+      after,
+      map: (resolved) => movedTo.get(resolved) ?? (sameVault ? resolved : null)
+    })
 
     const leaks: KbLeak[] = []
     for (const spot of findLinkSpots(raw.content)) {
       const resolved = before.resolve(spot.target, oldVault)
-      if (!resolved || resolved === oldVault) continue
+      if (!resolved || movedTo.has(resolved)) continue
       const located = source.fromVault(resolved)
       if (!located) continue
       if (sameVault && target.isDescendantOrSelf(located.spaceId, toId)) continue
@@ -867,13 +894,15 @@ export class KbService {
       ownLinksUpdated: own.changed,
       linksUpdated: edits.map((e) => ({ spaceId: e.spaceId, path: e.path, title: this.titleOf(e.spaceId, e.path), count: e.count })),
       brokenBacklinks: broken,
-      leaks
+      leaks,
+      attachments: attachments.map(({ spaceId, path, toPath }) => ({ spaceId, path, toPath })),
+      attachmentsIncluded: withAttachments
     }
     return { plan, raw, movedText: own.text, destFull, edits }
   }
 
-  async previewMove(fromId: string, path: string, toId: string, toPath: string): Promise<KbSharePlan> {
-    return (await this.buildMove(fromId, path, toId, toPath)).plan
+  async previewMove(fromId: string, path: string, toId: string, toPath: string, withAttachments = false): Promise<KbSharePlan> {
+    return (await this.buildMove(fromId, path, toId, toPath, withAttachments)).plan
   }
 
   async moveNote(
@@ -882,22 +911,37 @@ export class KbService {
     toId: string,
     toPath: string,
     expectedHash: string | undefined,
-    origin: KbOrigin
+    origin: KbOrigin,
+    withAttachments = false
   ): Promise<KbMoveResult> {
     this.ensureWritable(fromId, origin)
     this.ensureWritable(toId, origin)
-    const { plan, raw, movedText, destFull, edits } = await this.buildMove(fromId, path, toId, toPath)
+    const { plan, raw, movedText, destFull, edits } = await this.buildMove(fromId, path, toId, toPath, withAttachments)
     if (expectedHash === undefined) throw new writer.NoteConflictError(`expectedHash is required to move ${plan.path}. Read the note first.`)
     if (raw.hash !== expectedHash) throw new writer.NoteConflictError(`${plan.path} changed since it was read. Read it again and retry.`)
     if (plan.exists) throw new writer.NoteConflictError(`A note already exists at ${plan.toPath}`)
     for (const e of edits) this.ensureWritable(e.spaceId, origin)
+    const chosen = plan.attachmentsIncluded ? plan.attachments : []
+    for (const a of chosen) this.ensureWritable(a.spaceId, origin)
 
+    const toRoot = this.rootPathOf(toId)
+    const files: Array<{ spaceId: string; path: string; toPath: string; data: Buffer }> = []
+    for (const a of chosen) {
+      if (existsSync(resolveInSpace(toRoot, a.toPath))) throw new writer.NoteConflictError(`A file already exists at ${a.toPath}`)
+      files.push({ ...a, data: await fs.readFile(resolveInSpace(this.rootPathOf(a.spaceId), a.path)) })
+    }
+    for (const f of files) await writer.atomicWrite(resolveInSpace(toRoot, f.toPath), f.data)
     await writer.atomicWrite(destFull, movedText)
     await fs.rm(resolveInSpace(this.rootPathOf(fromId), plan.path))
+    for (const f of files) await fs.rm(resolveInSpace(this.rootPathOf(f.spaceId), f.path))
     const results: Array<{ spaceId: string; result: writer.WriteResult }> = [
       { spaceId: toId, result: { path: plan.toPath, hashBefore: null, hashAfter: hashContent(movedText), before: null } },
       { spaceId: fromId, result: { path: plan.path, hashBefore: raw.hash, hashAfter: null, before: Buffer.from(raw.content, 'utf-8') } }
     ]
+    for (const f of files) {
+      results.push({ spaceId: toId, result: { path: f.toPath, hashBefore: null, hashAfter: hashContent(f.data), before: null } })
+      results.push({ spaceId: f.spaceId, result: { path: f.path, hashBefore: hashContent(f.data), hashAfter: null, before: f.data } })
+    }
     for (const e of edits) {
       await writer.atomicWrite(resolveInSpace(this.rootPathOf(e.spaceId), e.path), e.text)
       results.push({
@@ -906,12 +950,15 @@ export class KbService {
       })
     }
     for (const { spaceId, result } of results) await this.afterWrite(spaceId, origin, result)
-    log.info(`Moved note ${plan.path} to ${this.row(toId).name}/${plan.toPath} (${edits.length} notes with updated links)`)
+    log.info(
+      `Moved note ${plan.path} to ${this.row(toId).name}/${plan.toPath} (${files.length} attachments, ${edits.length} notes with updated links)`
+    )
     return {
       spaceId: toId,
       path: plan.toPath,
       linksUpdated: plan.ownLinksUpdated + edits.reduce((n, e) => n + e.count, 0),
-      leaks: plan.leaks
+      leaks: plan.leaks,
+      attachmentsMoved: files.length
     }
   }
 

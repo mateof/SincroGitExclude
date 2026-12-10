@@ -457,7 +457,11 @@
     "leaksHint": "Your teammates will see the name of the link, not its content. Remove the link or share those notes too if you do not want them to see it like that.",
     "cancel": "Cancel",
     "move": "Move to {{name}}",
-    "moveHere": "Move"
+    "moveHere": "Move",
+    "attachments_one": "This note uses {{count}} attachment that no other note links to. You can take it along:",
+    "attachments_other": "This note uses {{count}} attachments that no other note links to. You can take them along:",
+    "moveAttachments_one": "Also move this attachment",
+    "moveAttachments_other": "Also move these {{count}} attachments"
   },
   "leaks": {
     "title": "Links that leave the space",

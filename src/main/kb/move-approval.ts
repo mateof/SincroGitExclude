@@ -6,6 +6,7 @@ export interface NoteMoveRequest {
   toSpace: string
   toPath: string
   toShared: boolean
+  attachments: number
   tokenName: string
 }
 
@@ -17,6 +18,7 @@ const TEXT = {
     to: 'A',
     token: 'Token MCP',
     shared: 'El espacio de destino es compartido: la verán las personas que lo usan.',
+    attachments: 'También se moverán {n} adjuntos que solo usa esta nota.',
     uploads: 'Si ese espacio se sincroniza, la nota se subirá a su destino.',
     ask: 'Permítelo solo si lo has pedido tú.',
     allow: 'Permitir',
@@ -29,6 +31,7 @@ const TEXT = {
     to: 'To',
     token: 'MCP token',
     shared: 'The destination space is shared: the people who use it will see the note.',
+    attachments: '{n} attachments used only by this note will be moved too.',
     uploads: 'If that space syncs, the note will be uploaded to its destination.',
     ask: 'Allow it only if you asked for it.',
     allow: 'Allow',
@@ -45,6 +48,7 @@ export function describeNoteMove(request: NoteMoveRequest, locale: string): Dial
     `${t.token}: ${plain(request.tokenName)}`,
     '',
     request.toShared ? t.shared : t.uploads,
+    ...(request.attachments > 0 ? [t.attachments.replace('{n}', String(request.attachments))] : []),
     t.ask
   ]
   return { title: 'SincroGitExclude', message: t.message, detail: lines.join('\n'), allow: t.allow, deny: t.deny }

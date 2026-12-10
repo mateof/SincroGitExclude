@@ -79,7 +79,44 @@ describe('sharing a note in a nested team space', () => {
       ['personal', 'Proyectos/Cliente X/Presupuesto.md', false],
       ['personal', 'Proyectos/Cliente X/diagrama.png', true]
     ])
+    expect(plan.attachments).toEqual([{ spaceId: 'personal', path: 'Proyectos/Cliente X/diagrama.png', toPath: 'diagrama.png' }])
+    expect(plan.attachmentsIncluded).toBe(false)
     expect(existsSync(join(root, 'Equipo/Arquitectura.md'))).toBe(false)
+  })
+
+  it('only moves the attachments the note alone uses when asked, and keeps their links working', async () => {
+    const hash = hashContent(read('Proyectos/Cliente X/Arquitectura.md'))
+    const plan = await kb.previewMove('personal', 'Proyectos/Cliente X/Arquitectura.md', 'team', 'Arquitectura.md', true)
+    expect(plan.leaks.map((l) => l.toPath)).toEqual(['Proyectos/Cliente X/Presupuesto.md'])
+    const result = await kb.moveNote(
+      'personal',
+      'Proyectos/Cliente X/Arquitectura.md',
+      'team',
+      'Arquitectura.md',
+      hash,
+      { source: 'ui' },
+      true
+    )
+    expect(result.attachmentsMoved).toBe(1)
+    expect(existsSync(join(root, 'Proyectos/Cliente X/diagrama.png'))).toBe(false)
+    expect(read('Equipo/diagrama.png')).toBe('png')
+    expect(read('Equipo/Arquitectura.md')).toBe('# Arquitectura\n\nCosts in [[Presupuesto]], picture ![](./diagrama.png), guide [[Guía]].\n')
+    expect(await kb.resolveLink('team', 'Arquitectura.md', './diagrama.png')).toEqual({ spaceId: 'team', path: 'diagrama.png' })
+  })
+
+  it('leaves the attachments that other notes also use where they are', async () => {
+    write('Inbox.md', '# Inbox\n\n![](Proyectos/Cliente%20X/diagrama.png)\n')
+    await kb.reindex('personal')
+    const plan = await kb.previewMove('personal', 'Proyectos/Cliente X/Arquitectura.md', 'team', 'Arquitectura.md', true)
+    expect(plan.attachments).toEqual([])
+    expect(plan.leaks.map((l) => l.toPath)).toContain('Proyectos/Cliente X/diagrama.png')
+  })
+
+  it('gives a moved attachment a free name when the destination already has one', async () => {
+    write('Equipo/diagrama.png', 'other')
+    await kb.reindex('team')
+    const plan = await kb.previewMove('personal', 'Proyectos/Cliente X/Arquitectura.md', 'team', 'Arquitectura.md', true)
+    expect(plan.attachments.map((a) => a.toPath)).toEqual(['diagrama 1.png'])
   })
 
   it('moves the note, keeps every link working and audits each change', async () => {

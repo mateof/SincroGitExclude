@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Image, LoaderCircle, Share2, TriangleAlert, Users, X } from 'lucide-react'
+import { FileText, Image, LoaderCircle, Paperclip, Share2, TriangleAlert, Users, X } from 'lucide-react'
 import { kbCall, useKbStore } from '@/stores/kb-store'
 import type { KbMoveResult, KbNoteView, KbSharePlan, KbSpace } from '../../../../shared/kb/types'
 
@@ -19,6 +19,7 @@ export function ShareNoteDialog({ note, onClose }: { note: KbNoteView; onClose: 
   const spaces = useKbStore((s) => s.spaces)
   const [toSpaceId, setToSpaceId] = useState(() => defaultTarget(spaces, note.spaceId))
   const [toPath, setToPath] = useState(() => fileName(note.path))
+  const [withAttachments, setWithAttachments] = useState(false)
   const [plan, setPlan] = useState<KbSharePlan | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -40,7 +41,7 @@ export function ShareNoteDialog({ note, onClose }: { note: KbNoteView; onClose: 
     let cancelled = false
     setLoading(true)
     const timer = setTimeout(() => {
-      kbCall<KbSharePlan>('kb:move-preview', note.spaceId, note.path, toSpaceId, toPath.trim())
+      kbCall<KbSharePlan>('kb:move-preview', note.spaceId, note.path, toSpaceId, toPath.trim(), withAttachments)
         .then((p) => {
           if (cancelled) return
           setPlan(p)
@@ -57,13 +58,22 @@ export function ShareNoteDialog({ note, onClose }: { note: KbNoteView; onClose: 
       cancelled = true
       clearTimeout(timer)
     }
-  }, [toSpaceId, toPath, note.spaceId, note.path])
+  }, [toSpaceId, toPath, withAttachments, note.spaceId, note.path])
 
   const move = async (): Promise<void> => {
     setMoving(true)
     setError(null)
     try {
-      const result = await kbCall<KbMoveResult>('kb:move-note', note.spaceId, note.path, toSpaceId, toPath.trim(), note.hash)
+      const result = await kbCall<KbMoveResult>(
+        'kb:move-note',
+        note.spaceId,
+        note.path,
+        toSpaceId,
+        toPath.trim(),
+        note.hash,
+        undefined,
+        withAttachments && (plan?.attachments.length ?? 0) > 0
+      )
       const store = useKbStore.getState()
       await Promise.all([store.loadTree(note.spaceId), toSpaceId !== note.spaceId ? store.loadTree(toSpaceId) : null])
       await store.openNote(result.spaceId, result.path)
@@ -172,6 +182,26 @@ export function ShareNoteDialog({ note, onClose }: { note: KbNoteView; onClose: 
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {plan.attachments.length > 0 && (
+                <div className="p-2.5 rounded-lg border border-border bg-secondary/40 space-y-1.5">
+                  <p className="font-medium flex items-start gap-1.5">
+                    <Paperclip className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    {t('share.attachments', { count: plan.attachments.length })}
+                  </p>
+                  <ul className="space-y-0.5 max-h-28 overflow-y-auto text-muted-foreground">
+                    {plan.attachments.map((a) => (
+                      <li key={`${a.spaceId}/${a.path}`} className="break-all font-mono text-[11px]">
+                        {a.path} → {a.toPath}
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={withAttachments} onChange={(e) => setWithAttachments(e.target.checked)} />
+                    {t('share.moveAttachments', { count: plan.attachments.length })}
+                  </label>
                 </div>
               )}
 

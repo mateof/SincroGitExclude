@@ -34,7 +34,8 @@ You can have several, one per team or project, each with its own repository and 
 
 - the links it will update;
 - the notes and attachments outside the destination that the note links to. Your teammates will see the name of those links but not their content, so remove them or share those notes too;
-- when the destination is in another vault, the notes that will stop linking to it.
+- when the destination is in another vault, the notes that will stop linking to it;
+- the attachments that only this note uses. They are not moved unless you tick the box: then they go next to the note (numbered if the name is taken) and their links keep working.
 
 The overview of a shared space lists every link that leaves it, and the sync report of a shared space lists the pushed notes that link outside it.
 

@@ -122,15 +122,25 @@ export function registerKbHandlers(kb: KbService, moveGate: NoteMoveGate, locale
       kb.setFrontmatter(id, path, patch, expectedHash, originOf(e, origin))
   )
   kbHandle('kb:leaks', (_e, id: string, paths?: string[]) => kb.leaks(id, paths))
-  kbHandle('kb:move-preview', (_e, id: string, path: string, toId: string, toPath: string) =>
-    kb.previewMove(id, path, toId, toPath)
+  kbHandle('kb:move-preview', (_e, id: string, path: string, toId: string, toPath: string, withAttachments?: boolean) =>
+    kb.previewMove(id, path, toId, toPath, withAttachments === true)
   )
   kbHandle(
     'kb:move-note',
-    async (e, id: string, path: string, toId: string, toPath: string, expectedHash: string, origin?: KbOrigin) => {
+    async (
+      e,
+      id: string,
+      path: string,
+      toId: string,
+      toPath: string,
+      expectedHash: string,
+      origin?: KbOrigin,
+      withAttachments?: boolean
+    ) => {
       const resolved = originOf(e, origin)
+      const attachments = withAttachments === true
       if (resolved.source === 'mcp' && toId !== id) {
-        const plan = await kb.previewMove(id, path, toId, toPath)
+        const plan = await kb.previewMove(id, path, toId, toPath, attachments)
         await moveGate.confirm(
           describeNoteMove(
             {
@@ -139,13 +149,14 @@ export function registerKbHandlers(kb: KbService, moveGate: NoteMoveGate, locale
               toSpace: kb.getSpace(toId).name,
               toPath: plan.toPath,
               toShared: plan.targetShared,
+              attachments: attachments ? plan.attachments.length : 0,
               tokenName: resolved.tokenName ?? 'MCP'
             },
             locale()
           )
         )
       }
-      return kb.moveNote(id, path, toId, toPath, expectedHash, resolved)
+      return kb.moveNote(id, path, toId, toPath, expectedHash, resolved, attachments)
     }
   )
   kbHandle('kb:trash-note', (e, id: string, path: string, expectedHash: string, origin?: KbOrigin) =>

@@ -457,7 +457,11 @@
     "leaksHint": "Tus compañeros verán el nombre del enlace, pero no el contenido. Quita el enlace o comparte también esas notas si no quieres que lo vean así.",
     "cancel": "Cancelar",
     "move": "Mover a {{name}}",
-    "moveHere": "Mover"
+    "moveHere": "Mover",
+    "attachments_one": "Esta nota usa {{count}} adjunto que no enlaza ninguna otra nota. Puedes llevarlo con ella:",
+    "attachments_other": "Esta nota usa {{count}} adjuntos que no enlaza ninguna otra nota. Puedes llevarlos con ella:",
+    "moveAttachments_one": "Mover también este adjunto",
+    "moveAttachments_other": "Mover también estos {{count}} adjuntos"
   },
   "leaks": {
     "title": "Enlaces que salen del espacio",
