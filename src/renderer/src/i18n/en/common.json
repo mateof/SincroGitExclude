@@ -36,7 +36,9 @@
     "inGitIgnore": "In .gitignore",
     "inGitIgnoreHint": "This file is in the repository's .gitignore (shared with your team)",
     "fileMissing": "File missing",
-    "fileMissingHint": "The deployed file was not found on disk — it may have been deleted externally"
+    "fileMissingHint": "The deployed file was not found on disk — it may have been deleted externally",
+    "noGit": "Folder without git",
+    "noGitHint": "This folder is not in a git repository: its changes are versioned and synced all the same, there is just no exclude or .gitignore to edit"
   },
   "labels": {
     "name": "Name",

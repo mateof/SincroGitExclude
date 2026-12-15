@@ -78,9 +78,6 @@ export class DeploymentService {
     if (!existsSync(repoPath)) {
       throw new Error(`Destination folder does not exist: ${repoPath}`)
     }
-    if (!this.excludeService.isGitRepo(repoPath)) {
-      throw new Error(`Not a git repository (no .git found): ${repoPath}`)
-    }
     if (!existsSync(join(internalRepoPath, '.git'))) {
       throw new Error(
         `Internal repository for this managed file is missing: ${internalRepoPath}`
@@ -256,7 +253,7 @@ export class DeploymentService {
     autoExclude: boolean
   ): Promise<DeploymentRow> {
     // Add to git exclude (if enabled)
-    if (autoExclude) {
+    if (autoExclude && this.excludeService.isGitRepo(repoPath)) {
       try {
         const excludePath = isBundle
           ? this.getBundleExcludePath(fileRelativePath)
@@ -388,7 +385,9 @@ export class DeploymentService {
 
     // Re-add to git exclude
     const fileType = this.getFileType(deployment.file_id)
-    if (fileType === 'bundle') {
+    if (!this.excludeService.isGitRepo(deployment.repo_path)) {
+      log.info(`Deployment ${id} lives in a folder without git, nothing to exclude`)
+    } else if (fileType === 'bundle') {
       const excludePath = this.getBundleExcludePath(deployment.file_relative_path)
       await this.excludeService.addExclusion(deployment.repo_path, excludePath, id)
     } else {
@@ -552,6 +551,10 @@ export class DeploymentService {
       await this.watcherService.unwatchDeployment(d.id)
       if (existsSync(fullPath)) await this.watcherService.watchDeployment(d.id, fullPath)
     }
+  }
+
+  withGitFlag<T extends { repo_path: string }>(row: T): T & { is_git_repo: boolean } {
+    return { ...row, is_git_repo: this.excludeService.isGitRepo(row.repo_path) }
   }
 
   async checkExcludeStatus(id: string): Promise<boolean> {

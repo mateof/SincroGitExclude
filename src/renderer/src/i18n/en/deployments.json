@@ -64,7 +64,6 @@
   "or": "or",
   "repoDetected": "Git repo detected",
   "deployTarget": "Deploy target",
-  "noRepoDetected": "No git repo detected. The destination must be inside a git repository.",
   "search": {
     "placeholder": "Search deployments..."
   },
@@ -164,5 +163,7 @@
     "hintMany": "Your deployments have not changed. Use \"Bring changes\" on the deployment where you want them.",
     "bring": "Bring changes",
     "cardTooltip": "New commits from other machines: bring changes"
-  }
+  },
+  "noGitFolder": "Folder without a git repository",
+  "noGitHint": "It is versioned and synced all the same; there is just no exclude or .gitignore to edit."
 }

@@ -39,7 +39,8 @@ import {
   GitMerge,
   Undo2,
   Scissors,
-  FileMinus
+  FileMinus,
+  FolderOpenDot
 } from 'lucide-react'
 
 const TAG_COLORS = [
@@ -355,6 +356,12 @@ export function DeploymentCard({
           )}
 
           {/* Exclude status */}
+          {!deployment.isGitRepo ? (
+            <div className="flex items-center gap-1.5" data-tooltip={tc('status.noGitHint')}>
+              <FolderOpenDot className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-[10px] text-muted-foreground">{tc('status.noGit')}</span>
+            </div>
+          ) : (
           <div className="flex items-center gap-1.5" data-tooltip={deployment.isExcluded ? tc('status.excludedHint') : tc('status.notExcludedHint')}>
             {deployment.isExcluded ? (
               <>
@@ -368,6 +375,7 @@ export function DeploymentCard({
               </>
             )}
           </div>
+          )}
 
           {/* Global exclude info */}
           {deployment.isGloballyExcluded && (
@@ -403,7 +411,7 @@ export function DeploymentCard({
 
       {/* Actions */}
       <div className="flex items-center gap-1.5 flex-wrap">
-        {deployment.isActive && (
+        {deployment.isActive && deployment.isGitRepo && (
           <>
             {/* Toggle exclude */}
             <button
@@ -440,7 +448,10 @@ export function DeploymentCard({
                 <BookPlus className="w-3.5 h-3.5" />
               )}
             </button>
-
+          </>
+        )}
+        {deployment.isActive && (
+          <>
             {/* View file */}
             <button
               onClick={() => onViewFile(deployment)}

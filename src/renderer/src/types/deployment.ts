@@ -12,6 +12,7 @@ export interface Deployment {
   currentCommitHash: string | null
   description: string | null
   tags: FileTag[]
+  isGitRepo: boolean
   // Computed at runtime
   isExcluded?: boolean
   isGloballyExcluded?: boolean

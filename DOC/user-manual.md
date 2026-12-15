@@ -86,14 +86,14 @@ When you first open the application, you will see:
 
 ## Deployments
 
-A deployment connects a managed file to a target location inside a git repository.
+A deployment connects a managed file to a target location, usually inside a git repository.
 
 ### Creating a Deployment
 
 1. Open a managed file from the sidebar.
 2. Go to the **Deployments** tab.
 3. Click **New Deployment**.
-4. Select the destination folder inside a git repository using the folder picker.
+4. Select the destination folder using the folder picker. It is usually inside a git repository, but it does not have to be (see below).
    - For a single file, also specify the relative file path within the repository.
    - For a bundle, select the base directory where the bundle files will be placed.
 5. Optionally choose a **source deployment** and **source commit** to start from an existing version.
@@ -104,6 +104,12 @@ The application will:
 - Copy the file(s) to the target location.
 - Optionally add the path(s) to `.git/info/exclude` (if auto-exclude is enabled).
 - Start watching the deployed file(s) for changes.
+
+### Folders without git
+
+A destination does not have to be inside a git repository. Pick any folder (a notes folder, a tool's configuration in your home directory) and its changes are versioned, snapshotted and synced to other machines exactly the same way. The folder you pick acts as the root, and the dialogs show **Folder without a git repository** instead of the detected repository.
+
+What changes is that there is nothing to exclude from: the card shows **Folder without git** instead of the exclude status, the exclude and `.gitignore` buttons are hidden, and the folder appears in the **Repos** view with a plain folder icon and only the **Managed files** tab (it has no exclude and cannot be linked to a knowledge note).
 
 ### Deployment Card
 

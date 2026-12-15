@@ -19,7 +19,9 @@
     "pathMissing": "Ruta no existe en disco",
     "notGitRepo": "No es un repositorio git",
     "hasManualExcludes": "Tiene entradas manuales en exclude",
-    "hasExternalChanges": "El árbol de trabajo tiene cambios"
+    "hasExternalChanges": "El árbol de trabajo tiene cambios",
+    "folderWithoutGit": "Carpeta sin git",
+    "folderWithoutGitHint": "Los ficheros gestionados de esta carpeta se versionan y se sincronizan igual. Como no es un repositorio, no tiene exclude ni se puede vincular a una nota."
   },
   "sort": {
     "label": "Ordenar",

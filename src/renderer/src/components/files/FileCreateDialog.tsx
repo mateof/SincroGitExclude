@@ -7,7 +7,7 @@ import type { IpcResult } from '@/types'
 import { TagSelector } from './TagSelector'
 import { SyncRemoteSelect } from './SyncRemoteSelect'
 import { useSyncStore } from '@/stores/sync-store'
-import { X, Search, FolderGit2, CheckCircle2, Download } from 'lucide-react'
+import { X, Search, FolderGit2, FolderOpenDot, CheckCircle2, Download } from 'lucide-react'
 import { usePreferencesStore } from '@/stores/preferences-store'
 
 interface SelectFileResult {
@@ -16,6 +16,7 @@ interface SelectFileResult {
   filePath: string
   repoPath: string | null
   fileRelativePath: string | null
+  isGitRepo: boolean
 }
 
 interface SelectBundleResult {
@@ -26,6 +27,7 @@ interface SelectBundleResult {
   relativePaths: string[]
   repoPath: string | null
   baseRelativePath: string | null
+  isGitRepo: boolean
 }
 
 type SelectItemsResult = SelectFileResult | SelectBundleResult
@@ -326,7 +328,7 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
               )}
 
               {/* Git repo info */}
-              {selection.repoPath ? (
+              {selection.repoPath && selection.isGitRepo ? (
                 <div className="flex items-center gap-1.5 text-xs">
                   <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
                   <span className="text-success">{t('detectedRepo')}:</span>
@@ -335,7 +337,10 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
                   </span>
                 </div>
               ) : (
-                <div className="text-xs text-warning">{t('noRepoDetected')}</div>
+                <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <FolderOpenDot className="w-3.5 h-3.5 shrink-0 mt-px" />
+                  <span>{t('noGitFolder')}</span>
+                </div>
               )}
 
               {detectedRelPath && (

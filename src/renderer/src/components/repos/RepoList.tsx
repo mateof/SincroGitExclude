@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@/stores/ui-store'
 import type { Repo } from '@/types'
-import { FolderGit2, AlertCircle, ShieldOff } from 'lucide-react'
+import { FolderGit2, FolderOpenDot, AlertCircle, ShieldOff } from 'lucide-react'
 
 interface RepoListProps {
   repos: Repo[]
@@ -15,11 +15,13 @@ export function RepoList({ repos }: RepoListProps) {
     <div className="py-1">
       {repos.map((repo) => {
         const isSelected = selectedRepoId === repo.id
+        const folderOnly = repo.pathExists && !repo.isValidGit && repo.deploymentCount > 0
         const warning = !repo.pathExists
           ? t('status.pathMissing')
-          : !repo.isValidGit
+          : !repo.isValidGit && !folderOnly
             ? t('status.notGitRepo')
             : null
+        const Icon = folderOnly ? FolderOpenDot : FolderGit2
 
         return (
           <button
@@ -31,7 +33,7 @@ export function RepoList({ repos }: RepoListProps) {
                 : 'hover:bg-secondary text-foreground'
             }`}
           >
-            <FolderGit2
+            <Icon
               className={`w-4 h-4 shrink-0 ${
                 isSelected ? 'text-primary' : 'text-muted-foreground'
               }`}

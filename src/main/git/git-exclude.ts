@@ -46,7 +46,14 @@ export class GitExcludeService {
     return existsSync(join(repoPath, '.git'))
   }
 
+  requireGitRepo(repoPath: string): void {
+    if (!this.isGitRepo(repoPath)) {
+      throw new Error(`${repoPath} is not a git repository, so it has no exclude or .gitignore to edit`)
+    }
+  }
+
   async isExcluded(repoPath: string, fileRelativePath: string): Promise<boolean> {
+    if (!this.isGitRepo(repoPath)) return false
     const excludePath = this.getExcludePath(repoPath)
     if (!existsSync(excludePath)) return false
 
@@ -63,6 +70,7 @@ export class GitExcludeService {
     fileRelativePath: string,
     deploymentId?: string
   ): Promise<void> {
+    this.requireGitRepo(repoPath)
     const excludePath = this.getExcludePath(repoPath)
     const normalized = fileRelativePath.replace(/\\/g, '/')
 
@@ -92,6 +100,7 @@ export class GitExcludeService {
   }
 
   listEntries(repoPath: string): ExcludeEntry[] {
+    if (!this.isGitRepo(repoPath)) return []
     const excludePath = this.getExcludePath(repoPath)
     if (!existsSync(excludePath)) return []
 
@@ -136,6 +145,7 @@ export class GitExcludeService {
     const trimmed = pattern.trim()
     if (!trimmed) throw new Error('Pattern cannot be empty')
     if (trimmed.includes('\n')) throw new Error('Pattern cannot contain newlines')
+    this.requireGitRepo(repoPath)
 
     const excludePath = this.getExcludePath(repoPath)
     mkdirSync(dirname(excludePath), { recursive: true })
@@ -186,6 +196,7 @@ export class GitExcludeService {
     fileRelativePath: string,
     deploymentId?: string
   ): Promise<void> {
+    if (!this.isGitRepo(repoPath)) return
     const excludePath = this.getExcludePath(repoPath)
     if (!existsSync(excludePath)) return
 
@@ -262,6 +273,7 @@ export class GitExcludeService {
     fileRelativePath: string,
     deploymentId?: string
   ): void {
+    this.requireGitRepo(repoPath)
     const gitignorePath = join(repoPath, '.gitignore')
     const normalized = fileRelativePath.replace(/\\/g, '/')
 

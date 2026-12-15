@@ -94,13 +94,19 @@ export function resolveDeployTarget(
     probe = parent
   }
   const repoPath = findGitRoot(probe)
-  if (!repoPath) throw new ToolFailure(`Not inside a git repository: ${abs}`)
+  if (!repoPath) return folderWithoutGit(target, isBundle)
 
   const relativePath = relative(repoPath, target).replace(/\\/g, '/')
   if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
     throw new ToolFailure('The target must be a folder or file inside the repository, not the repository root itself')
   }
   return { repoPath, relativePath }
+}
+
+function folderWithoutGit(target: string, isBundle: boolean): { repoPath: string; relativePath: string } {
+  const anchor = isBundle && existsSync(target) ? target : dirname(target)
+  if (!existsSync(anchor)) throw new ToolFailure(`Neither a git repository nor an existing folder: ${anchor}`)
+  return { repoPath: anchor, relativePath: relative(anchor, target).replace(/\\/g, '/') || '.' }
 }
 
 async function findDeployment(id: string): Promise<DeploymentRowLike> {
@@ -166,7 +172,7 @@ export function registerDeploymentTools(ctx: ToolContext): void {
     {
       title: 'Deploy a managed file into a repository',
       description:
-        'Place a managed file inside a git repository and start tracking it. targetPath is absolute: for a bundle, the folder it lives in; for a single file, its folder or its full path. The repository is detected automatically. By default it is added to .git/info/exclude (the autoExclude setting). It can start from another deployment (sourceDeploymentId), from a deployment of another machine (sourceRemoteRef from list_remote_sources) and optionally from a specific commit.',
+        'Place a managed file inside a git repository, or in any folder, and start tracking it. targetPath is absolute: for a bundle, the folder it lives in; for a single file, its folder or its full path. The repository is detected automatically; outside one the file is still versioned and synced, only without exclude. Inside a repository it is added to .git/info/exclude by default (the autoExclude setting). It can start from another deployment (sourceDeploymentId), from a deployment of another machine (sourceRemoteRef from list_remote_sources) and optionally from a specific commit.',
       inputSchema: {
         fileId: z.string(),
         targetPath: z.string(),

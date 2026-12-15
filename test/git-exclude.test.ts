@@ -50,6 +50,28 @@ describe('GitExcludeService in linked worktrees', () => {
   })
 })
 
+describe('GitExcludeService in a folder without git', () => {
+  it('refuses to write an exclusion instead of creating a .git folder that would make it look like a repository', async () => {
+    const folder = join(fx.root, 'notes')
+    mkdirSync(folder, { recursive: true })
+    const service = new GitExcludeService()
+    await expect(service.addExclusion(folder, '.env')).rejects.toThrow(/not a git repository/)
+    expect(() => service.addToGitIgnore(folder, '.env')).toThrow(/not a git repository/)
+    expect(existsSync(join(folder, '.git'))).toBe(false)
+    expect(existsSync(join(folder, '.gitignore'))).toBe(false)
+  })
+
+  it('reports nothing excluded and removes nothing', async () => {
+    const folder = join(fx.root, 'notes')
+    mkdirSync(folder, { recursive: true })
+    const service = new GitExcludeService()
+    expect(await service.isExcluded(folder, '.env')).toBe(false)
+    expect(service.listEntries(folder)).toEqual([])
+    await service.removeExclusion(folder, '.env')
+    expect(existsSync(join(folder, '.git'))).toBe(false)
+  })
+})
+
 describe('isCloudSyncedPath', () => {
   it('detects a symlink whose target lives in a Synology Drive folder', () => {
     const target = join(fx.root, 'SynologyDrive', 'Obsidian')

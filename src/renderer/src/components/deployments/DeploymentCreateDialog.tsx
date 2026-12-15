@@ -4,7 +4,7 @@ import { useDeploymentStore } from '@/stores/deployment-store'
 import { useFileStore } from '@/stores/file-store'
 import type { CommitInfo, Deployment, IpcResult } from '@/types'
 import { LogViewer } from '@/components/settings/LogViewer'
-import { X, FolderOpen, FolderGit2, AlertCircle, FileSearch, ScrollText } from 'lucide-react'
+import { X, FolderOpen, FolderGit2, FolderOpenDot, FileSearch, ScrollText } from 'lucide-react'
 import { usePreferencesStore } from '@/stores/preferences-store'
 
 interface ResolveResult {
@@ -12,6 +12,7 @@ interface ResolveResult {
   isDirectory: boolean
   repoPath: string | null
   relativePath: string | null
+  isGitRepo: boolean
 }
 
 interface RemoteSource {
@@ -50,6 +51,7 @@ export function DeploymentCreateDialog({
 
   const [selectedFolder, setSelectedFolder] = useState('')
   const [repoPath, setRepoPath] = useState<string | null>(null)
+  const [isGitRepo, setIsGitRepo] = useState(true)
   const [folderRelativePath, setFolderRelativePath] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -153,7 +155,10 @@ export function DeploymentCreateDialog({
 
     if (result.success && result.data) {
       setRepoPath(result.data.repoPath)
+      setIsGitRepo(result.data.isGitRepo)
       setFolderRelativePath(result.data.relativePath)
+    } else {
+      setError(result.error || '')
     }
   }
 
@@ -176,7 +181,7 @@ export function DeploymentCreateDialog({
     )
 
     if (!result.success || !result.data?.repoPath || !result.data?.relativePath) {
-      setError(t('noRepoDetected'))
+      setError(result.error || '')
       return
     }
 
@@ -197,6 +202,7 @@ export function DeploymentCreateDialog({
 
     setSelectedFolder(path)
     setRepoPath(result.data.repoPath)
+    setIsGitRepo(result.data.isGitRepo)
     setFolderRelativePath(folder)
   }
 
@@ -403,15 +409,24 @@ export function DeploymentCreateDialog({
 
                 {repoPath ? (
                   <>
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
-                      <span className="text-success">
-                        {t('repoDetected', { defaultValue: 'Git repo detected' })}:
-                      </span>
-                      <span className="text-muted-foreground truncate" title={repoPath}>
-                        {repoPath.split(/[/\\]/).slice(-2).join('/')}
-                      </span>
-                    </div>
+                    {isGitRepo ? (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
+                        <span className="text-success">
+                          {t('repoDetected', { defaultValue: 'Git repo detected' })}:
+                        </span>
+                        <span className="text-muted-foreground truncate" title={repoPath}>
+                          {repoPath.split(/[/\\]/).slice(-2).join('/')}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                        <FolderOpenDot className="w-3.5 h-3.5 shrink-0 mt-px" />
+                        <span>
+                          <span className="font-medium text-foreground">{t('noGitFolder')}.</span> {t('noGitHint')}
+                        </span>
+                      </div>
+                    )}
                     {deployRelativePath && (
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="font-medium">
@@ -423,15 +438,7 @@ export function DeploymentCreateDialog({
                       </div>
                     )}
                   </>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-xs text-destructive">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    {t('noRepoDetected', {
-                      defaultValue:
-                        'No git repo detected. The destination must be inside a git repository.'
-                    })}
-                  </div>
-                )}
+                ) : null}
               </div>
             )}
           </div>

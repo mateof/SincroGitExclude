@@ -24,7 +24,6 @@
   "selectFileOrFolder": "Select or drop file / folder",
   "selectFileOrFolderHint": "Click to browse or drag and drop files / folders here",
   "detectedRepo": "Git repo detected",
-  "noRepoDetected": "No git repo detected — deployment will need to be added manually",
   "relativePath": "Relative path",
   "willCreateDeployment": "An initial deployment will be created automatically with the detected git repo and file path.",
   "bundle": "Bundle",
@@ -91,5 +90,6 @@
     "change": "Change the sync remote",
     "uploadWarning": "It will be uploaded to {{name}} with its whole history on the next sync. Once uploaded, the app cannot take it back.",
     "leaveWarning": "What was already uploaded to {{name}} stays there."
-  }
+  },
+  "noGitFolder": "Not inside a git repository. It is versioned and synced all the same; there is just no exclude to add."
 }

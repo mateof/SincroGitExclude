@@ -194,6 +194,18 @@ describe('deploy target resolution', () => {
     expect(() => resolveDeployTarget(join(root, 'repo', 'config', 'other'), { name: '.env', type: 'file' })).toThrow(/deploys as/)
     expect(() => resolveDeployTarget(join(root, 'repo'), { name: 'x', type: 'bundle' })).toThrow(/root/)
     expect(() => resolveDeployTarget('repo/config', { name: 'x', type: 'bundle' })).toThrow(/absolute/)
-    expect(() => resolveDeployTarget(join(root, 'nowhere'), { name: 'x', type: 'bundle' })).toThrow(/git repository/)
+    expect(() => resolveDeployTarget(join(root, 'nowhere', 'deeper'), { name: 'x', type: 'bundle' })).toThrow(/existing folder/)
+  })
+
+  it('uses the folder itself as the root when it is not inside a git repository', () => {
+    mkdirSync(join(root, 'notes'), { recursive: true })
+    expect(resolveDeployTarget(join(root, 'notes'), { name: 'x', type: 'bundle' })).toEqual({
+      repoPath: join(root, 'notes'),
+      relativePath: '.'
+    })
+    expect(resolveDeployTarget(join(root, 'notes'), { name: '.env', type: 'file' })).toEqual({
+      repoPath: join(root, 'notes'),
+      relativePath: '.env'
+    })
   })
 })

@@ -9,7 +9,7 @@ import {
   X,
   FolderOpen,
   FolderGit2,
-  AlertCircle,
+  FolderOpenDot,
   CheckSquare,
   Square,
   CheckCircle2,
@@ -25,6 +25,7 @@ interface ResolveResult {
   isDirectory: boolean
   repoPath: string | null
   relativePath: string | null
+  isGitRepo: boolean
 }
 
 interface PartialDeployDialogProps {
@@ -57,6 +58,7 @@ export function PartialDeployDialog({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [selectedFolder, setSelectedFolder] = useState('')
   const [repoPath, setRepoPath] = useState<string | null>(null)
+  const [isGitRepo, setIsGitRepo] = useState(true)
   const [folderRelativePath, setFolderRelativePath] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -194,7 +196,10 @@ export function PartialDeployDialog({
 
     if (result.success && result.data) {
       setRepoPath(result.data.repoPath)
+      setIsGitRepo(result.data.isGitRepo)
       setFolderRelativePath(result.data.relativePath)
+    } else {
+      setError(result.error || '')
     }
   }
 
@@ -484,15 +489,24 @@ export function PartialDeployDialog({
 
                 {repoPath ? (
                   <>
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
-                      <span className="text-success">
-                        {t('repoDetected', { defaultValue: 'Git repo detected' })}:
-                      </span>
-                      <span className="text-muted-foreground truncate" title={repoPath}>
-                        {repoPath.split(/[/\\]/).slice(-2).join('/')}
-                      </span>
-                    </div>
+                    {isGitRepo ? (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
+                        <span className="text-success">
+                          {t('repoDetected', { defaultValue: 'Git repo detected' })}:
+                        </span>
+                        <span className="text-muted-foreground truncate" title={repoPath}>
+                          {repoPath.split(/[/\\]/).slice(-2).join('/')}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                        <FolderOpenDot className="w-3.5 h-3.5 shrink-0 mt-px" />
+                        <span>
+                          <span className="font-medium text-foreground">{t('noGitFolder')}.</span> {t('noGitHint')}
+                        </span>
+                      </div>
+                    )}
                     {deployRelativePath && (
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="font-medium">
@@ -504,15 +518,7 @@ export function PartialDeployDialog({
                       </div>
                     )}
                   </>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-xs text-destructive">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    {t('noRepoDetected', {
-                      defaultValue:
-                        'No git repo detected. The destination must be inside a git repository.'
-                    })}
-                  </div>
-                )}
+                ) : null}
               </div>
             )}
           </div>
