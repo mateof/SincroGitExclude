@@ -60,6 +60,7 @@ export function metaDeployments(rows: DeploymentRow[], fileIds: Set<string>): Me
       description: d.description,
       isActive: d.is_active === 1
     }))
+    .sort((a, b) => a.id.localeCompare(b.id))
 }
 
 export interface MetaMachine {
@@ -141,8 +142,14 @@ export function mergeMeta(remote: SyncMeta | null, local: LocalMetaInput): SyncM
     version: 1,
     files,
     tombstones,
-    machines: { ...base.machines, [local.machineId]: local.machine }
+    machines: { ...base.machines, [local.machineId]: keepDateIfUnchanged(base.machines[local.machineId], local.machine) }
   }
+}
+
+function keepDateIfUnchanged(previous: MetaMachine | undefined, current: MetaMachine): MetaMachine {
+  if (!previous) return current
+  const withoutDate = (m: MetaMachine): string => JSON.stringify(sortKeys({ ...m, updatedAt: '' }))
+  return withoutDate(previous) === withoutDate(current) ? { ...current, updatedAt: previous.updatedAt } : current
 }
 
 export async function lsRemote(url: string, cwd: string): Promise<Map<string, string>> {

@@ -16,6 +16,7 @@ import {
   remoteBranchesOf,
   remoteFilePrefix,
   remoteTagsOf,
+  serializeMeta,
   type MetaFile,
   type MetaMachine
 } from '../src/main/sync/sync-engine'
@@ -68,6 +69,29 @@ describe('sync metadata merge', () => {
     const remote = { ...emptyMeta(), machines: { other: machine('windows') } }
     const merged = mergeMeta(remote, { files: [], tombstones: {}, machineId: 'm1', machine: machine('mac') })
     expect(Object.keys(merged.machines).sort()).toEqual(['m1', 'other'])
+  })
+
+  it('does not produce a new metadata commit when only the push time of the machine changed', () => {
+    const remote = mergeMeta(null, { files: [metaFile('a', '2026-01-01 00:00:00')], tombstones: {}, machineId: 'm1', machine: machine('mac') })
+    const again = mergeMeta(remote, {
+      files: [metaFile('a', '2026-01-01 00:00:00')],
+      tombstones: {},
+      machineId: 'm1',
+      machine: { ...machine('mac'), updatedAt: '2026-12-15 15:16:02' }
+    })
+    expect(serializeMeta(again)).toBe(serializeMeta(remote))
+  })
+
+  it('updates the machine date when its deployments changed', () => {
+    const remote = mergeMeta(null, { files: [], tombstones: {}, machineId: 'm1', machine: machine('mac') })
+    const deployment = { id: 'd1', fileId: 'a', branch: 'deploy-d1', repoPath: '/repo', relativePath: '.env', description: null, isActive: true }
+    const changed = mergeMeta(remote, {
+      files: [],
+      tombstones: {},
+      machineId: 'm1',
+      machine: { name: 'mac', updatedAt: '2026-12-15 15:16:02', deployments: [deployment] }
+    })
+    expect(changed.machines.m1.updatedAt).toBe('2026-12-15 15:16:02')
   })
 })
 
