@@ -19,7 +19,9 @@
     "pathMissing": "Path missing on disk",
     "notGitRepo": "Not a git repository",
     "hasManualExcludes": "Has manual exclude entries",
-    "hasExternalChanges": "Working tree has changes"
+    "hasExternalChanges": "Working tree has changes",
+    "folderWithoutGit": "Folder without git",
+    "folderWithoutGitHint": "The managed files in this folder are versioned and synced all the same. Since it is not a repository, it has no exclude and cannot be linked to a note."
   },
   "sort": {
     "label": "Sort",

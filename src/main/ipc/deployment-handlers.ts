@@ -7,7 +7,10 @@ export function registerDeploymentHandlers(
 ): void {
   ipcMain.handle('deployments:list', async (_, fileId: string) => {
     try {
-      return { success: true, data: deploymentService.listDeployments(fileId) }
+      return {
+        success: true,
+        data: deploymentService.listDeployments(fileId).map((d) => deploymentService.withGitFlag(d))
+      }
     } catch (error) {
       return { success: false, error: describeError(error) }
     }
@@ -50,7 +53,7 @@ export function registerDeploymentHandlers(
           sourceCommit,
           autoExclude
         )
-        return { success: true, data }
+        return { success: true, data: deploymentService.withGitFlag(data) }
       } catch (error) {
         return { success: false, error: describeError(error) }
       }

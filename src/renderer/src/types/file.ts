@@ -11,6 +11,7 @@ export interface ManagedFile {
   alias: string
   type: 'file' | 'bundle'
   useAutoIcon: boolean
+  syncRemoteId: string | null
   tags: FileTag[]
   createdAt: string
   updatedAt: string

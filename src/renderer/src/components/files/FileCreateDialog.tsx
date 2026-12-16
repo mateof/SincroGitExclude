@@ -5,7 +5,10 @@ import { useDeploymentStore } from '@/stores/deployment-store'
 import { useUIStore } from '@/stores/ui-store'
 import type { IpcResult } from '@/types'
 import { TagSelector } from './TagSelector'
-import { X, Search, FolderGit2, CheckCircle2, Download } from 'lucide-react'
+import { SyncRemoteSelect } from './SyncRemoteSelect'
+import { useSyncStore } from '@/stores/sync-store'
+import { X, Search, FolderGit2, FolderOpenDot, CheckCircle2, Download } from 'lucide-react'
+import { usePreferencesStore } from '@/stores/preferences-store'
 
 interface SelectFileResult {
   type: 'file'
@@ -13,6 +16,7 @@ interface SelectFileResult {
   filePath: string
   repoPath: string | null
   fileRelativePath: string | null
+  isGitRepo: boolean
 }
 
 interface SelectBundleResult {
@@ -23,6 +27,7 @@ interface SelectBundleResult {
   relativePaths: string[]
   repoPath: string | null
   baseRelativePath: string | null
+  isGitRepo: boolean
 }
 
 type SelectItemsResult = SelectFileResult | SelectBundleResult
@@ -41,6 +46,9 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
   const [name, setName] = useState('')
   const [alias, setAlias] = useState('')
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
+  const defaultRemoteId = useSyncStore((s) => s.config?.defaultRemoteId ?? null)
+  const [remoteChoice, setRemoteChoice] = useState<string | null | undefined>(undefined)
+  const remoteId = remoteChoice === undefined ? defaultRemoteId : remoteChoice
   const [loading, setLoading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -57,6 +65,7 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
     setName('')
     setAlias('')
     setSelectedTagIds([])
+    setRemoteChoice(undefined)
     setSelection(null)
     setError('')
     setCreatedFileId(null)
@@ -125,6 +134,16 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
     ? (selection as SelectBundleResult).baseRelativePath
     : (selection as SelectFileResult | null)?.fileRelativePath
 
+  const applyRemote = async (file: { id: string; syncRemoteId: string | null }): Promise<boolean> => {
+    if (file.syncRemoteId === remoteId) return true
+    const result = await window.api.invoke<IpcResult<unknown>>('sync:set-file-remote', file.id, remoteId)
+    if (result.success) return true
+    setCreatedFileId(file.id)
+    setError(result.error || 'Error')
+    setLoading(false)
+    return false
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !alias.trim()) return
@@ -145,8 +164,9 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
       )
 
       if (file) {
+        if (!(await applyRemote(file))) return
         if (bundle.repoPath && bundle.baseRelativePath) {
-          const autoExclude = localStorage.getItem('autoExclude') !== 'false'
+          const autoExclude = usePreferencesStore.getState().preferences.autoExclude
           const result = await createDeployment(
             file.id,
             bundle.repoPath,
@@ -168,11 +188,12 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
       }
     } else {
       const file = await createFile(name.trim(), alias.trim(), tagIds)
+      if (file && !(await applyRemote(file))) return
 
       if (file && selection?.type === 'file') {
         const single = selection as SelectFileResult
         if (single.repoPath && single.fileRelativePath) {
-          const autoExclude = localStorage.getItem('autoExclude') !== 'false'
+          const autoExclude = usePreferencesStore.getState().preferences.autoExclude
           const result = await createDeployment(
             file.id,
             single.repoPath,
@@ -307,7 +328,7 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
               )}
 
               {/* Git repo info */}
-              {selection.repoPath ? (
+              {selection.repoPath && selection.isGitRepo ? (
                 <div className="flex items-center gap-1.5 text-xs">
                   <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
                   <span className="text-success">{t('detectedRepo')}:</span>
@@ -316,7 +337,10 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
                   </span>
                 </div>
               ) : (
-                <div className="text-xs text-warning">{t('noRepoDetected')}</div>
+                <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <FolderOpenDot className="w-3.5 h-3.5 shrink-0 mt-px" />
+                  <span>{t('noGitFolder')}</span>
+                </div>
               )}
 
               {detectedRelPath && (
@@ -367,6 +391,7 @@ export function FileCreateDialog({ open, onOpenChange }: FileCreateDialogProps) 
           </div>
 
           <TagSelector selectedTagIds={selectedTagIds} onChange={setSelectedTagIds} />
+          <SyncRemoteSelect value={remoteId} onChange={setRemoteChoice} />
 
           {/* Summary */}
           {detectedRepo && detectedRelPath && (

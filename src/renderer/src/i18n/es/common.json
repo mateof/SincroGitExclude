@@ -36,7 +36,9 @@
     "inGitIgnore": "En .gitignore",
     "inGitIgnoreHint": "Este fichero esta en el .gitignore del repositorio (se comparte con el equipo)",
     "fileMissing": "Fichero no encontrado",
-    "fileMissingHint": "El fichero desplegado no se encontro en disco — puede haber sido eliminado externamente"
+    "fileMissingHint": "El fichero desplegado no se encontro en disco — puede haber sido eliminado externamente",
+    "noGit": "Carpeta sin git",
+    "noGitHint": "Esta carpeta no está en un repositorio git: sus cambios se versionan y sincronizan igual, pero no hay exclude ni .gitignore que tocar"
   },
   "labels": {
     "name": "Nombre",
@@ -73,5 +75,9 @@
     "selectedCount_other": "{{count}} seleccionados",
     "nothingSelected": "Nada seleccionado",
     "willUseCurrent": "Se usara la carpeta actual"
+  },
+  "sidebar": {
+    "resize": "Ancho de la barra lateral",
+    "resizeHint": "Arrastra para cambiar el ancho. Doble clic para volver al original."
   }
 }

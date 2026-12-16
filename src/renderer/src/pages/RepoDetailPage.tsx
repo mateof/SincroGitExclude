@@ -9,6 +9,7 @@ import { ExcludeEntryList } from '@/components/repos/ExcludeEntryList'
 import { AddExcludeDialog } from '@/components/repos/AddExcludeDialog'
 import { RemoveExcludeConfirmDialog } from '@/components/repos/RemoveExcludeConfirmDialog'
 import { copyText } from '@/lib/clipboard'
+import { RepoKnowledgeTab } from '@/components/kb/RepoKnowledgeTab'
 import {
   FolderGit2,
   FolderOpen,
@@ -20,18 +21,20 @@ import {
   GitBranch,
   Globe,
   Plus,
-  ArrowLeft
+  ArrowLeft,
+  FolderOpenDot
 } from 'lucide-react'
 
 interface RepoDetailPageProps {
   repoId: string
 }
 
-type Tab = 'managed' | 'exclude'
+type Tab = 'managed' | 'exclude' | 'knowledge'
 
 export function RepoDetailPage({ repoId }: RepoDetailPageProps) {
   const { isWebMode } = useUIStore()
   const { t } = useTranslation('repos')
+  const { t: tk } = useTranslation('kb')
   const { t: tc } = useTranslation('common')
   const {
     repos,
@@ -144,6 +147,9 @@ export function RepoDetailPage({ repoId }: RepoDetailPageProps) {
     }))
   }, [deployments])
 
+  const folderOnly = !repo.isValidGit
+  const activeTab: Tab = folderOnly ? 'managed' : tab
+
   return (
     <div className="p-6 max-w-4xl mx-auto">
       {/* Header */}
@@ -220,10 +226,18 @@ export function RepoDetailPage({ repoId }: RepoDetailPageProps) {
               {t('status.pathMissing')}
             </div>
           )}
-          {repo.pathExists && !repo.isValidGit && (
+          {repo.pathExists && !repo.isValidGit && repo.deploymentCount === 0 && (
             <div className="mt-3 px-3 py-2 bg-destructive/10 border border-destructive/30 rounded-lg flex items-center gap-2 text-xs text-destructive">
               <ShieldOff className="w-4 h-4 shrink-0" />
               {t('status.notGitRepo')}
+            </div>
+          )}
+          {repo.pathExists && !repo.isValidGit && repo.deploymentCount > 0 && (
+            <div className="mt-3 px-3 py-2 bg-secondary/60 border border-border rounded-lg flex items-start gap-2 text-xs text-muted-foreground">
+              <FolderOpenDot className="w-4 h-4 shrink-0" />
+              <span>
+                <span className="font-medium text-foreground">{t('status.folderWithoutGit')}.</span> {t('status.folderWithoutGitHint')}
+              </span>
             </div>
           )}
         </div>
@@ -268,27 +282,43 @@ export function RepoDetailPage({ repoId }: RepoDetailPageProps) {
         <button
           onClick={() => setTab('managed')}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-            tab === 'managed'
+            activeTab === 'managed'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}
         >
           {t('detail.tabManaged')} ({deployments.length})
         </button>
+        {!folderOnly && (
+        <>
         <button
           onClick={() => setTab('exclude')}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-            tab === 'exclude'
+            activeTab === 'exclude'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}
         >
           {t('detail.tabExclude')} ({excludes.length})
         </button>
+        <button
+          onClick={() => setTab('knowledge')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+            activeTab === 'knowledge'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {tk('repo.tab')}
+        </button>
+        </>
+        )}
       </div>
 
+      {activeTab === 'knowledge' && repo && <RepoKnowledgeTab repoId={repo.id} repoPath={repo.path} />}
+
       {/* Tab content */}
-      {tab === 'managed' && (
+      {activeTab === 'managed' && (
         <div className="space-y-3">
           {groupedDeployments.length === 0 ? (
             <div className="text-center py-12 text-sm text-muted-foreground border border-dashed border-border rounded-lg">
@@ -310,7 +340,7 @@ export function RepoDetailPage({ repoId }: RepoDetailPageProps) {
         </div>
       )}
 
-      {tab === 'exclude' && (
+      {activeTab === 'exclude' && (
         <div className="space-y-3">
           <div className="flex items-center justify-end">
             <button

@@ -1,8 +1,9 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useUIStore } from '@/stores/ui-store'
 import type { ManagedFile } from '@/types'
 import { FileText, FolderArchive } from 'lucide-react'
 import { getFileIcon } from '@/lib/file-icons'
+import { useIncomingStore } from '@/stores/incoming-store'
 
 function FileIcon({ file, isSelected }: { file: ManagedFile; isSelected: boolean }) {
   if (file.type === 'bundle') {
@@ -38,6 +39,8 @@ interface FileListProps {
 }
 
 export function FileList({ files, changedFileIds }: FileListProps) {
+  const incoming = useIncomingStore((s) => s.changes)
+  const incomingFileIds = useMemo(() => new Set(incoming.map((c) => c.fileId)), [incoming])
   const { selectedFileId, selectFile } = useUIStore()
 
   // Callback ref on the selected button. Fires on mount/unmount of that node.
@@ -53,6 +56,7 @@ export function FileList({ files, changedFileIds }: FileListProps) {
     <div className="py-1">
       {files.map((file) => {
         const hasChanges = changedFileIds?.has(file.id)
+        const hasIncoming = incomingFileIds.has(file.id)
         const isSelected = selectedFileId === file.id
         return (
         <button
@@ -69,6 +73,9 @@ export function FileList({ files, changedFileIds }: FileListProps) {
             <FileIcon file={file} isSelected={isSelected} />
             {hasChanges && (
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-warning" />
+            )}
+            {hasIncoming && (
+              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary ring-2 ring-background" />
             )}
           </div>
           <div className="min-w-0 flex-1">

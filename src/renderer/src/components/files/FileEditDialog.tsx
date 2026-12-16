@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileStore } from '@/stores/file-store'
-import type { ManagedFile } from '@/types'
+import type { IpcResult, ManagedFile } from '@/types'
 import { TagSelector } from './TagSelector'
+import { SyncRemoteSelect } from './SyncRemoteSelect'
 import { X } from 'lucide-react'
 
 interface FileEditDialogProps {
@@ -14,18 +15,22 @@ interface FileEditDialogProps {
 export function FileEditDialog({ open, onOpenChange, file }: FileEditDialogProps) {
   const { t } = useTranslation('files')
   const { t: tc } = useTranslation('common')
-  const { updateFile, setFileTags } = useFileStore()
+  const { updateFile, setFileTags, loadFiles } = useFileStore()
   const [name, setName] = useState(file.name)
   const [alias, setAlias] = useState(file.alias)
   const [useAutoIcon, setUseAutoIcon] = useState(file.useAutoIcon)
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(file.tags.map((t) => t.id))
   const [loading, setLoading] = useState(false)
+  const [remoteId, setRemoteId] = useState<string | null>(file.syncRemoteId)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     setName(file.name)
     setAlias(file.alias)
     setUseAutoIcon(file.useAutoIcon)
     setSelectedTagIds(file.tags.map((t) => t.id))
+    setRemoteId(file.syncRemoteId)
+    setError('')
   }, [file])
 
   if (!open) return null
@@ -34,8 +39,18 @@ export function FileEditDialog({ open, onOpenChange, file }: FileEditDialogProps
     e.preventDefault()
     if (!name.trim() || !alias.trim()) return
     setLoading(true)
+    setError('')
     await updateFile(file.id, { name: name.trim(), alias: alias.trim(), useAutoIcon })
     await setFileTags(file.id, selectedTagIds)
+    if (remoteId !== file.syncRemoteId) {
+      const result = await window.api.invoke<IpcResult<unknown>>('sync:set-file-remote', file.id, remoteId)
+      if (!result.success) {
+        setError(result.error || 'Error')
+        setLoading(false)
+        return
+      }
+      await loadFiles()
+    }
     setLoading(false)
     onOpenChange(false)
   }
@@ -96,6 +111,8 @@ export function FileEditDialog({ open, onOpenChange, file }: FileEditDialogProps
             </div>
           )}
           <TagSelector selectedTagIds={selectedTagIds} onChange={setSelectedTagIds} />
+          <SyncRemoteSelect value={remoteId} onChange={setRemoteId} original={file.syncRemoteId} />
+          {error && <p className="text-xs text-destructive break-all select-text">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

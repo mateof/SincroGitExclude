@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { registerChannel, type ChannelHandler } from './channel-registry'
 import log from 'electron-log'
 import { FileService } from '../services/file-service'
@@ -12,6 +12,7 @@ import { ImportService } from '../services/import-service'
 import { registerFileHandlers } from './file-handlers'
 import { registerDeploymentHandlers } from './deployment-handlers'
 import { registerCommitHandlers } from './commit-handlers'
+import { MergeService } from '../services/merge-service'
 import { registerExcludeHandlers } from './exclude-handlers'
 import { registerExportImportHandlers } from './export-import-handlers'
 import { registerAppHandlers } from './app-handlers'
@@ -19,8 +20,28 @@ import { registerSnapshotHandlers } from './snapshot-handlers'
 import { registerRepoHandlers } from './repo-handlers'
 import { registerLogHandlers } from './log-handlers'
 import { registerServerHandlers } from './server-handlers'
+import { registerSyncHandlers, type DestinationGate } from './sync-handlers'
+import type { AutoSync } from '../sync/auto-sync'
+import { registerMcpHandlers } from './mcp-handlers'
+import { registerPreferencesHandlers } from './preferences-handlers'
+import { registerKbHandlers, type NoteMoveGate } from './kb-handlers'
+import { registerKbSyncHandlers } from './kb-sync-handlers'
+import { registerKbRepoHandlers } from './kb-repo-handlers'
+import { registerKbCryptoHandlers } from './kb-crypto-handlers'
+import { registerKbSemanticHandlers } from './kb-semantic-handlers'
+import { registerKbAdminHandlers } from './kb-admin-handlers'
+import type { KbAdminService } from '../kb/kb-admin-service'
+import { registerUpdateHandlers } from './update-handlers'
+import type { UpdateService } from '../update/update-service'
+import type { SemanticService } from '../kb/semantic/semantic-service'
+import type { KbCryptoService } from '../kb/kb-crypto-service'
+import type { KbRepoService } from '../kb/kb-repo-service'
+import type { KbService } from '../kb/kb-service'
+import type { KbSyncService } from '../kb/kb-sync-service'
+import type { Preferences } from '../preferences'
 import type { SnapshotService } from '../services/snapshot-service'
 import type { RepoService } from '../services/repo-service'
+import type { SyncService } from '../sync/sync-service'
 
 /** Channels called constantly by the UI — logging them would drown the log */
 const QUIET_CHANNELS = new Set([
@@ -101,14 +122,26 @@ interface Services {
   importService: ImportService
   snapshotService: SnapshotService
   repoService: RepoService
+  syncService: SyncService
+  autoSync: AutoSync
+  syncApproval: DestinationGate
+  kbMoveApproval: NoteMoveGate
+  kbService: KbService
+  kbSyncService: KbSyncService
+  kbRepoService: KbRepoService
+  kbCryptoService: KbCryptoService
+  semanticService: SemanticService
+  kbAdminService: KbAdminService
+  updateService: UpdateService
+  applyPreferences: (preferences: Preferences) => void
 }
 
 export function registerAllHandlers(services: Services): void {
   installIpcLogging()
 
-  registerFileHandlers(services.fileService)
+  registerFileHandlers(services.fileService, services.deploymentService)
   registerDeploymentHandlers(services.deploymentService)
-  registerCommitHandlers(services.commitService)
+  registerCommitHandlers(services.commitService, new MergeService(services.gitService, services.commitService))
   registerExcludeHandlers(services.gitExcludeService, services.gitService)
   registerExportImportHandlers(services.exportService, services.importService)
   registerAppHandlers()
@@ -116,4 +149,14 @@ export function registerAllHandlers(services: Services): void {
   registerRepoHandlers(services.repoService, services.gitExcludeService)
   registerLogHandlers()
   registerServerHandlers()
+  registerSyncHandlers(services.syncService, services.autoSync, services.syncApproval, () => app.getLocale())
+  registerMcpHandlers()
+  registerPreferencesHandlers(services.applyPreferences)
+  registerKbHandlers(services.kbService, services.kbMoveApproval, () => app.getLocale())
+  registerKbSyncHandlers(services.kbService, services.kbSyncService)
+  registerKbRepoHandlers(services.kbRepoService)
+  registerKbCryptoHandlers(services.kbCryptoService)
+  registerKbSemanticHandlers(services.semanticService)
+  registerKbAdminHandlers(services.kbAdminService)
+  registerUpdateHandlers(services.updateService)
 }

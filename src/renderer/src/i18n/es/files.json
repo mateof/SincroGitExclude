@@ -24,7 +24,6 @@
   "selectFileOrFolder": "Seleccionar o soltar archivo / carpeta",
   "selectFileOrFolderHint": "Haz clic para explorar o arrastra archivos / carpetas aqui",
   "detectedRepo": "Repositorio git detectado",
-  "noRepoDetected": "No se detecto repositorio git — el despliegue debera agregarse manualmente",
   "relativePath": "Ruta relativa",
   "willCreateDeployment": "Se creara automaticamente un despliegue inicial con el repositorio git y la ruta de archivo detectados.",
   "bundle": "Conjunto",
@@ -84,5 +83,13 @@
     "deleted": "Archivo eliminado correctamente",
     "deleteConfirm": "Esta seguro de que desea eliminar este archivo? Todos los despliegues y commits asociados tambien se eliminaran.",
     "noFiles": "Aun no hay archivos gestionados. Cree uno para comenzar."
-  }
+  },
+  "syncRemote": {
+    "label": "Sincronizar con",
+    "none": "Sin sincronizar",
+    "change": "Cambiar el remoto de sincronización",
+    "uploadWarning": "Se subirá a {{name}} con todo su historial en la próxima sincronización. Una vez subido, no se puede retirar desde la app.",
+    "leaveWarning": "Lo que ya se subió a {{name}} se queda allí."
+  },
+  "noGitFolder": "No está en un repositorio git. Se versiona y se sincroniza igual; solo que no hay exclude que añadir."
 }

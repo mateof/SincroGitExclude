@@ -54,7 +54,8 @@ function mapDeploymentRow(row: Record<string, unknown>): Deployment {
     createdAt: row.created_at as string,
     currentCommitHash: (row.current_commit_hash as string) || null,
     description: (row.description as string) || null,
-    tags: mapTags(row.tags)
+    tags: mapTags(row.tags),
+    isGitRepo: row.is_git_repo !== false
   }
 }
 
@@ -72,8 +73,15 @@ export const useDeploymentStore = create<DeploymentStore>((set, get) => ({
       const deployments = result.data.map(mapDeploymentRow)
 
       // Check exclude status and changes for each active deployment
-      for (const d of deployments) {
-        if (d.isActive) {
+      await Promise.all(deployments.map(async (d) => {
+        if (d.isActive && !d.isGitRepo) {
+          const [changesResult, existsResult] = await Promise.all([
+            window.api.invoke<IpcResult<boolean>>('deployments:check-changes', d.id),
+            window.api.invoke<IpcResult<boolean>>('deployments:check-file-exists', d.id)
+          ])
+          d.hasChanges = changesResult.success ? changesResult.data : undefined
+          d.fileExists = existsResult.success ? existsResult.data : undefined
+        } else if (d.isActive) {
           const [excludeResult, changesResult, globalExcludeResult, existsResult, gitignoreResult] = await Promise.all([
             window.api.invoke<IpcResult<boolean>>('deployments:check-exclude', d.id),
             window.api.invoke<IpcResult<boolean>>('deployments:check-changes', d.id),
@@ -88,7 +96,7 @@ export const useDeploymentStore = create<DeploymentStore>((set, get) => ({
           d.isInGitIgnore = gitignoreResult.success ? gitignoreResult.data : undefined
         }
         d.fullPath = `${d.repoPath}/${d.fileRelativePath}`.replace(/\\/g, '/')
-      }
+      }))
 
       set({ deployments })
     }
@@ -107,7 +115,7 @@ export const useDeploymentStore = create<DeploymentStore>((set, get) => ({
     )
     if (result.success && result.data) {
       const deployment = mapDeploymentRow(result.data)
-      deployment.isExcluded = autoExclude
+      deployment.isExcluded = autoExclude && deployment.isGitRepo
       deployment.hasChanges = false
       deployment.fullPath = `${deployment.repoPath}/${deployment.fileRelativePath}`.replace(
         /\\/g,

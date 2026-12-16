@@ -97,7 +97,7 @@ export function ReposSidebarPanel() {
         (statusFilter === 'withDeployments' && r.deploymentCount > 0) ||
         (statusFilter === 'withoutDeployments' && r.deploymentCount === 0) ||
         (statusFilter === 'validGit' && r.isValidGit && r.pathExists) ||
-        (statusFilter === 'invalidPath' && (!r.pathExists || !r.isValidGit))
+        (statusFilter === 'invalidPath' && (!r.pathExists || (!r.isValidGit && r.deploymentCount === 0)))
 
       return matchesSearch && matchesTags && matchesStatus
     })

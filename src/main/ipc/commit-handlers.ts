@@ -1,8 +1,31 @@
 import { describeError } from '../utils/errors'
 import { ipcMain } from 'electron'
 import { CommitService } from '../services/commit-service'
+import type { MergeOptions, MergeService } from '../services/merge-service'
 
-export function registerCommitHandlers(commitService: CommitService): void {
+export function registerCommitHandlers(commitService: CommitService, mergeService: MergeService): void {
+  ipcMain.handle(
+    'commits:merge-preview',
+    async (_, deploymentId: string, sourceCommit: string, sourceLabel?: string) => {
+      try {
+        return { success: true, data: await mergeService.preview(deploymentId, sourceCommit, sourceLabel) }
+      } catch (error) {
+        return { success: false, error: describeError(error) }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'commits:merge-from',
+    async (_, deploymentId: string, sourceCommit: string, options?: MergeOptions) => {
+      try {
+        return { success: true, data: await mergeService.merge(deploymentId, sourceCommit, options) }
+      } catch (error) {
+        return { success: false, error: describeError(error) }
+      }
+    }
+  )
+
   ipcMain.handle('commits:list', async (_, deploymentId: string) => {
     try {
       return { success: true, data: await commitService.listCommits(deploymentId) }

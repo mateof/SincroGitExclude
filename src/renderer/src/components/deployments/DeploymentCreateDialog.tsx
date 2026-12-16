@@ -4,14 +4,28 @@ import { useDeploymentStore } from '@/stores/deployment-store'
 import { useFileStore } from '@/stores/file-store'
 import type { CommitInfo, Deployment, IpcResult } from '@/types'
 import { LogViewer } from '@/components/settings/LogViewer'
-import { X, FolderOpen, FolderGit2, AlertCircle, FileSearch, ScrollText } from 'lucide-react'
+import { X, FolderOpen, FolderGit2, FolderOpenDot, FileSearch, ScrollText } from 'lucide-react'
+import { usePreferencesStore } from '@/stores/preferences-store'
 
 interface ResolveResult {
   fullPath: string
   isDirectory: boolean
   repoPath: string | null
   relativePath: string | null
+  isGitRepo: boolean
 }
+
+interface RemoteSource {
+  ref: string
+  branch: string
+  machineId: string
+  machineName: string
+  repoPath: string
+  relativePath: string
+  description: string | null
+}
+
+const REMOTE_PREFIX = 'remote:'
 
 interface DeploymentCreateDialogProps {
   open: boolean
@@ -37,6 +51,7 @@ export function DeploymentCreateDialog({
 
   const [selectedFolder, setSelectedFolder] = useState('')
   const [repoPath, setRepoPath] = useState<string | null>(null)
+  const [isGitRepo, setIsGitRepo] = useState(true)
   const [folderRelativePath, setFolderRelativePath] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -47,6 +62,7 @@ export function DeploymentCreateDialog({
   const [commits, setCommits] = useState<CommitInfo[]>([])
   const [selectedCommitHash, setSelectedCommitHash] = useState('')
   const [loadingCommits, setLoadingCommits] = useState(false)
+  const [remoteSources, setRemoteSources] = useState<RemoteSource[]>([])
 
   // Filter deployments for the same file
   const fileDeployments = deployments.filter((d) => d.fileId === fileId)
@@ -60,6 +76,10 @@ export function DeploymentCreateDialog({
       setSelectedDeploymentId(sourceDeploymentId || '')
       setSelectedCommitHash(sourceCommitHash || '')
       setCommits([])
+      setRemoteSources([])
+      window.api
+        .invoke<IpcResult<RemoteSource[]>>('sync:remote-sources', fileId)
+        .then((result) => setRemoteSources(result.success && result.data ? result.data : []))
 
       if (sourceDeploymentId) {
         loadCommitsForDeployment(sourceDeploymentId, sourceCommitHash)
@@ -75,10 +95,13 @@ export function DeploymentCreateDialog({
     }
 
     setLoadingCommits(true)
-    const result = await window.api.invoke<IpcResult<CommitInfo[]>>(
-      'commits:list',
-      deploymentId
-    )
+    const result = deploymentId.startsWith(REMOTE_PREFIX)
+      ? await window.api.invoke<IpcResult<CommitInfo[]>>(
+          'sync:remote-commits',
+          fileId,
+          deploymentId.slice(REMOTE_PREFIX.length)
+        )
+      : await window.api.invoke<IpcResult<CommitInfo[]>>('commits:list', deploymentId)
     if (result.success && result.data) {
       setCommits(result.data)
       // Pre-select the specified commit, or the latest one
@@ -113,7 +136,9 @@ export function DeploymentCreateDialog({
 
   // Resolve source branch from selected deployment
   const sourceDeployment = fileDeployments.find((d) => d.id === selectedDeploymentId)
-  const sourceBranch = sourceDeployment?.branchName || undefined
+  const sourceBranch = selectedDeploymentId.startsWith(REMOTE_PREFIX)
+    ? selectedDeploymentId.slice(REMOTE_PREFIX.length)
+    : sourceDeployment?.branchName || undefined
   const sourceCommit = selectedCommitHash || undefined
 
   const handleSelectFolder = async () => {
@@ -130,7 +155,10 @@ export function DeploymentCreateDialog({
 
     if (result.success && result.data) {
       setRepoPath(result.data.repoPath)
+      setIsGitRepo(result.data.isGitRepo)
       setFolderRelativePath(result.data.relativePath)
+    } else {
+      setError(result.error || '')
     }
   }
 
@@ -153,7 +181,7 @@ export function DeploymentCreateDialog({
     )
 
     if (!result.success || !result.data?.repoPath || !result.data?.relativePath) {
-      setError(t('noRepoDetected'))
+      setError(result.error || '')
       return
     }
 
@@ -174,6 +202,7 @@ export function DeploymentCreateDialog({
 
     setSelectedFolder(path)
     setRepoPath(result.data.repoPath)
+    setIsGitRepo(result.data.isGitRepo)
     setFolderRelativePath(folder)
   }
 
@@ -184,7 +213,7 @@ export function DeploymentCreateDialog({
     setLoading(true)
     setError('')
 
-    const autoExclude = localStorage.getItem('autoExclude') !== 'false'
+    const autoExclude = usePreferencesStore.getState().preferences.autoExclude
     const result = await createDeployment(
       fileId,
       repoPath,
@@ -237,7 +266,7 @@ export function DeploymentCreateDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Source deployment selector */}
-          {fileDeployments.length > 0 && (
+          {(fileDeployments.length > 0 || remoteSources.length > 0) && (
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">
                 {t('fields.sourceDeployment')}{' '}
@@ -256,6 +285,18 @@ export function DeploymentCreateDialog({
                     {formatDeploymentLabel(d)}
                   </option>
                 ))}
+                {remoteSources.length > 0 && (
+                  <optgroup label={t('fields.remoteSources')}>
+                    {remoteSources.map((r) => (
+                      <option key={r.ref} value={`${REMOTE_PREFIX}${r.ref}`}>
+                        {t('fields.remoteSourceLabel', {
+                          machine: r.machineName,
+                          path: `${r.repoPath.split('/').slice(-2).join('/')} / ${r.relativePath}`
+                        })}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <p className="text-[10px] text-muted-foreground mt-1">
                 {t('fields.sourceDeploymentHint')}
@@ -368,15 +409,24 @@ export function DeploymentCreateDialog({
 
                 {repoPath ? (
                   <>
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
-                      <span className="text-success">
-                        {t('repoDetected', { defaultValue: 'Git repo detected' })}:
-                      </span>
-                      <span className="text-muted-foreground truncate" title={repoPath}>
-                        {repoPath.split(/[/\\]/).slice(-2).join('/')}
-                      </span>
-                    </div>
+                    {isGitRepo ? (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <FolderGit2 className="w-3.5 h-3.5 text-success shrink-0" />
+                        <span className="text-success">
+                          {t('repoDetected', { defaultValue: 'Git repo detected' })}:
+                        </span>
+                        <span className="text-muted-foreground truncate" title={repoPath}>
+                          {repoPath.split(/[/\\]/).slice(-2).join('/')}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                        <FolderOpenDot className="w-3.5 h-3.5 shrink-0 mt-px" />
+                        <span>
+                          <span className="font-medium text-foreground">{t('noGitFolder')}.</span> {t('noGitHint')}
+                        </span>
+                      </div>
+                    )}
                     {deployRelativePath && (
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="font-medium">
@@ -388,15 +438,7 @@ export function DeploymentCreateDialog({
                       </div>
                     )}
                   </>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-xs text-destructive">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    {t('noRepoDetected', {
-                      defaultValue:
-                        'No git repo detected. The destination must be inside a git repository.'
-                    })}
-                  </div>
-                )}
+                ) : null}
               </div>
             )}
           </div>
